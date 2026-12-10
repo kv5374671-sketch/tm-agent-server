@@ -6,7 +6,7 @@
 import { config, redact } from "./config.js";
 import { db, kvGet, kvSet, logEvent } from "./db.js";
 import { askClaude, autoOn } from "./ai.js";
-import { queueSend, ttLeft, isTT, processQueue } from "./send.js";
+import { queueSend, ttLeft, isTT, processQueue, setFinalFailHandler } from "./send.js";
 import { cardMsg, khoCon, blList } from "./shop.js";
 import { fromPage } from "./pancake.js";
 
@@ -22,6 +22,8 @@ export async function tg(text) {
     return r.ok;
   } catch (e) { logEvent("tg_error", redact(e.message)); return false; }
 }
+
+setFinalFailHandler((d, why) => tg(`⚠️ GỬI LỖI — khách CHƯA nhận: ${d.name || ""}\n${String(d.final || "").slice(0, 120)}${d.imgs && d.imgs !== "[]" ? " +ảnh" : ""}\nLý do: ${String(why).slice(0, 160)}\nMở app → lọc "⚠️ Gửi lỗi" → gửi lại.`));
 
 const convMsgs = cid => db.prepare("SELECT id, from_page, text, imgs, at FROM msgs WHERE conv_id=? ORDER BY at").all(cid).map(m => ({ id: m.id, me: !!m.from_page, t: m.text, img: m.imgs, at: m.at }));
 const skipPending = cid => db.prepare("UPDATE drafts SET status='skipped' WHERE conv_id=? AND status='pending'").run(cid);

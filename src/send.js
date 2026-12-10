@@ -89,6 +89,8 @@ async function sendOne(d) {
   }
 }
 
+let onFinalFail = null;
+export const setFinalFailHandler = fn => { onFinalFail = fn; };
 let busy = false;
 export async function processQueue() {
   if (busy) return; busy = true;
@@ -110,7 +112,11 @@ export async function processQueue() {
           const wait = [30, 60, 120, 300, 600][rn] * 1000;
           upd(d.id, { status: "send_failed", err: `${f.msg} (lần ${rn + 1}/5)`, rn: rn + 1 });
           setTimeout(() => { const x = db.prepare("SELECT status, rn FROM drafts WHERE id=?").get(d.id); if (x?.status === "send_failed" && x.rn === rn + 1) { upd(d.id, { status: "send_requested" }); processQueue(); } }, wait);
-        } else upd(d.id, { status: "send_failed", err: f.msg });
+        } else {
+          upd(d.id, { status: "send_failed", err: f.msg, rn: 99 });
+          // tin hỏng HẲN -> báo Telegram ngay (trừ trả lời bình luận tự động)
+          if (!(d.auto && d.kind === "comment") && onFinalFail) onFinalFail(d, f.msg);
+        }
         logEvent("send_error", `${d.name || d.conv_id}: ${raw.slice(0, 200)}`);
       }
     }
