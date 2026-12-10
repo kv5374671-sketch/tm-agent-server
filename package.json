@@ -1,0 +1,12 @@
+{
+  "name": "tm-agent-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "T&M Agent trên máy chủ — giai đoạn 1: chỉ đọc tin Pancake, đếm và đối soát, không gửi gì cho khách",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "test": "node --no-warnings test/run.js"
+  }
+}

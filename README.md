@@ -1,0 +1,47 @@
+# T&M Agent — máy chủ
+
+Phần lõi của T&M Agent chạy 24/7 trên máy chủ, thay cho cái Mac ở shop.
+
+## Lộ trình
+
+| Giai đoạn | Máy chủ làm gì | Mac |
+|---|---|---|
+| **1 (bản này)** | **Chỉ đọc**: kéo tin Pancake, lưu lại, đo khách chờ bao lâu, đối soát bình luận, thử webhook | Vẫn gửi như cũ |
+| 2 | Gửi trả lời bình luận + thẻ máy; app điện thoại mới vào thẳng máy chủ | Dự phòng |
+| 3 | Gửi tất cả + nháp AI (khoá API Claude) | Tắt |
+
+Giai đoạn 1 **không có dòng code nào gửi tin cho khách** (bài thử `npm test` kiểm tra điều này).
+
+## Triển khai trên Railway
+
+1. railway.com → **New Project** → **Deploy from GitHub repo** → chọn `tm-agent-server`.
+2. Bấm vào dịch vụ vừa tạo → **Variables** → thêm:
+
+   | Tên | Giá trị |
+   |---|---|
+   | `PAGES` | `[{"name":"TikTok tm.store.thumua","page_id":"...","token":"..."}, ...]` — chép từ Cài đặt app trên Mac, **mỗi trang một khối** |
+   | `ADMIN_PASS` | mật khẩu mở trang số liệu (tự đặt, dài) |
+   | `WEBHOOK_KEY` | một chuỗi ngẫu nhiên, dùng để thử webhook Pancake |
+   | `DATA_DIR` | `/data` |
+
+3. Chuột phải dịch vụ (hoặc **Settings**) → **Add Volume** → đường dẫn gắn: `/data` (để dữ liệu không mất khi khởi động lại).
+4. **Settings → Networking → Generate Domain** để có địa chỉ dạng `https://tm-agent-server-xxx.up.railway.app`.
+5. Mở địa chỉ đó: tên đăng nhập gõ gì cũng được, mật khẩu là `ADMIN_PASS`.
+
+Token và mật khẩu **chỉ dán trong Railway**, không dán vào chat, không đưa vào code.
+
+## Trang số liệu
+
+- Máy chủ đang chạy không, lần đọc Pancake gần nhất.
+- **Phát hiện tin khách mới mất bao lâu** (để so với Mac).
+- Theo ngày: số tin khách, bình luận, số khách, **khách chờ shop trả lời bao lâu**, số tin chưa ai trả lời quá 30 phút.
+- Đối soát bình luận N ngày với Pancake (chỉ đếm).
+- Số lần Pancake gọi webhook (nếu bật được webhook trong Pancake: `https://<địa chỉ>/webhook/pancake?k=<WEBHOOK_KEY>`).
+
+## Chạy thử trên máy
+
+```
+npm test      # chạy với Pancake giả, không cần token
+```
+
+Cần Node 22.13 trở lên (dùng SQLite có sẵn trong Node, không cài thêm gói nào).
