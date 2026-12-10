@@ -6,11 +6,11 @@ Phần lõi của T&M Agent chạy 24/7 trên máy chủ, thay cho cái Mac ở 
 
 | Giai đoạn | Máy chủ làm gì | Mac |
 |---|---|---|
-| **1 (bản này)** | **Chỉ đọc**: kéo tin Pancake, lưu lại, đo khách chờ bao lâu, đối soát bình luận, thử webhook | Vẫn gửi như cũ |
-| 2 | Gửi trả lời bình luận + thẻ máy; app điện thoại mới vào thẳng máy chủ | Dự phòng |
-| 3 | Gửi tất cả + nháp AI (khoá API Claude) | Tắt |
+| 1 | Chỉ đọc: kéo tin Pancake, đo khách chờ bao lâu, đối soát bình luận | Vẫn gửi như cũ |
+| **2+3 (bản này)** | Gửi tin, trả lời bình luận, thẻ máy, AI tự hỏi nhu cầu, tình huống tự gửi, Telegram, app điện thoại `/app` | Làm chính cho tới khi bật `MODE=live` |
 
-Giai đoạn 1 **không có dòng code nào gửi tin cho khách** (bài thử `npm test` kiểm tra điều này).
+**Mặc định là TẬP DƯỢT** (`MODE` không đặt): máy chủ soạn và quyết định nhưng **không gửi** gì cho khách, chỉ ghi "định gửi" lên trang số liệu.
+Chỉ khi đặt `MODE=live` mới gửi thật — lúc đó **phải tắt agent trên Mac** để khách không nhận 2 lần.
 
 ## Triển khai trên Railway
 
@@ -23,6 +23,11 @@ Giai đoạn 1 **không có dòng code nào gửi tin cho khách** (bài thử `
    | `ADMIN_PASS` | mật khẩu mở trang số liệu (tự đặt, dài) |
    | `WEBHOOK_KEY` | một chuỗi ngẫu nhiên, dùng để thử webhook Pancake |
    | `DATA_DIR` | `/data` |
+   | `ANTHROPIC_API_KEY` | khoá API Claude (để AI soạn tin) |
+   | `CLAUDE_MODEL` | (không bắt buộc) mặc định `claude-sonnet-5-5` |
+   | `TG_TOKEN`, `TG_CHAT` | bot Telegram báo khách đủ thông tin / cần mày |
+   | `SYNC_KEY` | khoá để app Mac chuyển Kho, ảnh, luật, bài dạy lên máy chủ |
+   | `MODE` | để trống = tập dượt; `live` = gửi thật |
 
 3. Chuột phải dịch vụ (hoặc **Settings**) → **Add Volume** → đường dẫn gắn: `/data` (để dữ liệu không mất khi khởi động lại).
 4. **Settings → Networking → Generate Domain** để có địa chỉ dạng `https://tm-agent-server-xxx.up.railway.app`.

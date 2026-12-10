@@ -1,11 +1,15 @@
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { config, redact } from "./config.js";
-import { db, logEvent } from "./db.js";
+import { db, logEvent, kvGet } from "./db.js";
 import { start, status } from "./poller.js";
 import { auditComments, auditState, scheduleAudit } from "./audit.js";
+import { api, authed, login, serveImg, importData } from "./api.js";
+import { processQueue, recoverOnBoot } from "./send.js";
+import { readFileSync } from "node:fs";
 
-const BUILD = "s1-1012";
+const BUILD = "s2-1112";
+const APP_HTML = () => readFileSync(new URL("./app.html", import.meta.url));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const vnDay = ms => new Date(ms + config.tz * 60e3).toISOString().slice(0, 10);
 const vnTime = ms => ms ? new Date(ms + config.tz * 60e3).toISOString().slice(11, 16) + " " + new Date(ms + config.tz * 60e3).toISOString().slice(8, 10) + "/" + new Date(ms + config.tz * 60e3).toISOString().slice(5, 7) : "—";
@@ -54,7 +58,11 @@ export function stats() {
   }));
   const convs = db.prepare("SELECT COUNT(*) n FROM convs").get().n, msgs = db.prepare("SELECT COUNT(*) n FROM msgs").get().n;
   const hooks = db.prepare("SELECT COUNT(*) n, MAX(at) last FROM events WHERE kind='webhook'").get();
-  return { build: BUILD, now, convs, msgs, detectMedian: median(detect), detectN: detect.length, days: list, hooks, poll: status, audit: auditState };
+  const day = vnDay(now), us = kvGet("usage:" + day, { n: 0, in: 0, cw: 0, cr: 0, out: 0 });
+  // giá Sonnet 5.5 (USD / 1 triệu token): vào 2, ghi cache 2.5, đọc cache 0.1, ra 10
+  const aiToday = { n: us.n, usd: (us.in * 2 + us.cw * 2.5 + us.cr * 0.1 + us.out * 10) / 1e6 };
+  const recentAuto = db.prepare("SELECT * FROM drafts WHERE auto=1 AND status IN ('shadow','sent','send_failed') ORDER BY asked_at DESC LIMIT 30").all();
+  return { build: BUILD, now, convs, msgs, aiToday, recentAuto, detectMedian: median(detect), detectN: detect.length, days: list, hooks, poll: status, audit: auditState };
 }
 
 function page(s) {
@@ -67,8 +75,11 @@ function page(s) {
 .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.k div{background:#fff;border-radius:10px;padding:10px 12px;border:1px solid #e3e6ec}.k b{display:block;font-size:22px}
 table{border-collapse:collapse;width:100%;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e3e6ec}th,td{padding:7px 9px;border-bottom:1px solid #eef0f4;text-align:left;font-size:14px}th{background:#f0f2f6}
 .bad{color:#b42318}.ok{color:#067647}.m{color:#667085;font-size:13px}</style></head><body>
-<h1>T&amp;M Agent · máy chủ (giai đoạn 1: chỉ đọc)</h1>
-<div class="m">Bản ${esc(s.build)} · cập nhật ${esc(vnTime(s.now))} · trang tự làm mới mỗi phút · máy chủ KHÔNG gửi gì cho khách</div>
+<h1>T&amp;M Agent · máy chủ</h1>
+<div class="m">Bản ${esc(s.build)} · cập nhật ${esc(vnTime(s.now))} · trang tự làm mới mỗi phút · <a href="/app">Mở app nhắn tin</a></div>
+<div class="k" style="margin-top:8px"><div><b class="${config.mode === "live" ? "ok" : "bad"}">${config.mode === "live" ? "ĐANG GỬI THẬT" : "TẬP DƯỢT"}</b>${config.mode === "live" ? "Máy chủ gửi tin cho khách" : "Máy chủ soạn và quyết định nhưng KHÔNG gửi (Mac vẫn làm chính)"}</div>
+<div><b>${config.claudeKey ? "Có" : "Chưa"}</b>Khoá API Claude (${esc(config.claudeModel)})</div>
+<div><b>${s.aiToday.n}</b>Lượt AI hôm nay · ~$${s.aiToday.usd.toFixed(2)}</div></div>
 <h2>Tình trạng</h2><div class="k">
 <div><b class="${s.poll.running && s.now - s.poll.lastPollAt < 120e3 ? "ok" : "bad"}">${s.poll.running ? "Đang chạy" : "Đang dừng"}</b>Lần đọc gần nhất ${esc(vnTime(s.poll.lastPollAt))} (${esc(dur(s.poll.lastPollMs))})</div>
 <div><b>${esc(dur(s.detectMedian))}</b>Phát hiện tin khách mới (trung vị 24h, ${s.detectN} tin)</div>
@@ -87,6 +98,8 @@ ${A ? A.pages.map(p => `<div class="k"><div><b>${p.convs}</b>Cuộc bình luận
 ${p.miss.length ? `<table><tr><th>Khách</th><th>Bình luận</th><th>Lúc</th></tr>${p.miss.slice(0, 50).map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.t)}</td><td>${esc(vnTime(x.at))}</td></tr>`).join("")}</table>` : ""}`).join("")
     + `<div class="m">${A.done ? "Xong" : A.error ? "Lỗi: " + esc(A.error) : "Đang chạy…"} · bắt đầu ${esc(vnTime(A.at))}</div>` : `<div class="m">Chưa chạy (tự chạy sau khi máy chủ bật 1 phút).</div>`}
 <form method="post" action="/audit"><button>Đối soát lại ngay</button></form>
+<h2>${config.mode === "live" ? "Tin máy chủ đã tự gửi gần đây" : "Tập dượt: máy chủ ĐỊNH gửi (chưa gửi thật)"}</h2>
+<table><tr><th>Lúc</th><th>Khách</th><th>Loại</th><th>Câu</th><th>Vì sao</th></tr>${s.recentAuto.map(d => `<tr><td class="m">${esc(vnTime(d.asked_at))}</td><td>${esc(d.name)}</td><td>${esc(d.kind)}</td><td>${esc(String(d.final).slice(0, 160))}${d.imgs && d.imgs !== "[]" ? " +ảnh" : ""}</td><td class="m">${esc(d.why)}</td></tr>`).join("") || `<tr><td colspan="5">Chưa có</td></tr>`}</table>
 <h2>Nhật ký gần đây</h2><table>${ev.map(e => `<tr><td class="m">${esc(vnTime(e.at))}</td><td>${esc(e.kind)}</td><td>${esc(e.info)}</td></tr>`).join("")}</table>
 </body></html>`;
 }
@@ -109,11 +122,20 @@ export const server = createServer(async (req, res) => {
       logEvent("webhook", redact(info));
       res.writeHead(200, { "content-type": "application/json" }); return res.end('{"success":true}');
     }
-    if (!authOk(req)) {
+    if (url.pathname === "/login" && req.method === "POST") return login(req, res);
+    if (url.pathname.startsWith("/import/")) return importData(req, res, url);
+    if (url.pathname === "/app" || url.pathname === "/manifest.webmanifest") {
+      if (url.pathname === "/manifest.webmanifest") { res.writeHead(200, { "content-type": "application/manifest+json" }); return res.end(JSON.stringify({ name: "T&M Agent", short_name: "T&M", start_url: "/app", display: "standalone", background_color: "#ffffff", theme_color: "#0f1b2d" })); }
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" }); return res.end(APP_HTML());
+    }
+    if (!authOk(req) && !authed(req)) {
+      if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/img/")) { res.writeHead(401, { "content-type": "application/json" }); return res.end('{"error":"Cần đăng nhập"}'); }
       res.writeHead(401, { "WWW-Authenticate": 'Basic realm="TM Agent", charset="UTF-8"' });
       return res.end("Cần mật khẩu");
     }
     if (url.pathname === "/audit" && req.method === "POST") { auditComments(); res.writeHead(303, { location: "/" }); return res.end(); }
+    if (url.pathname.startsWith("/img/")) return serveImg(res, decodeURIComponent(url.pathname.slice(5)));
+    if (url.pathname.startsWith("/api/") && url.pathname !== "/api/stats") return api(req, res, url);
     if (url.pathname === "/api/stats") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(stats())); }
     if (url.pathname === "/") { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end(page(stats())); }
     res.writeHead(404); res.end("không có");
@@ -126,6 +148,8 @@ if (process.env.NO_AUTOSTART !== "1") {
   if (!config.adminPass) console.warn("Chưa đặt ADMIN_PASS: trang số liệu sẽ khoá hoàn toàn.");
   if (!config.pages.length) console.warn("Chưa đặt PAGES: máy chủ không đọc trang nào.");
   server.listen(config.port, () => console.log(`T&M Agent máy chủ ${BUILD} chạy ở cổng ${config.port}, ${config.pages.length} trang, đọc mỗi ${config.pollSec}s`));
+  recoverOnBoot();
   start();
   scheduleAudit();
+  setInterval(processQueue, 15000);
 }

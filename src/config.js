@@ -21,7 +21,17 @@ export const config = {
   dataDir: process.env.DATA_DIR || "/data",
   port: Number(process.env.PORT) || 3000,
   pancakeBase: process.env.PANCAKE_BASE || "https://pages.fm/api/public_api",
-  tz: process.env.TZ_OFFSET_MIN ? Number(process.env.TZ_OFFSET_MIN) : 420 // giờ Việt Nam = UTC+7
+  tz: process.env.TZ_OFFSET_MIN ? Number(process.env.TZ_OFFSET_MIN) : 420, // giờ Việt Nam = UTC+7
+  // shadow = tập dượt: soạn, quyết định gửi gì, nhưng KHÔNG gửi Pancake. live = gửi thật. Mặc định luôn là shadow.
+  mode: process.env.MODE === "live" ? "live" : "shadow",
+  claudeKey: process.env.ANTHROPIC_API_KEY || "",
+  claudeBase: process.env.CLAUDE_BASE || "https://api.anthropic.com",
+  tgBase: process.env.TG_BASE || "https://api.telegram.org",
+  claudeModel: process.env.CLAUDE_MODEL || "claude-sonnet-5-5",
+  tgToken: process.env.TG_TOKEN || "",
+  tgChat: process.env.TG_CHAT || "",
+  syncKey: process.env.SYNC_KEY || "",
+  autoWaitMin: Math.max(1, Number(process.env.AUTO_WAIT_MIN) || 5)
 };
 
 // Che mọi thứ giống token trước khi ghi log
@@ -30,5 +40,6 @@ export function redact(s) {
   for (const p of config.pages) if (p.token) out = out.split(p.token).join("***");
   return out
     .replace(/(access_token|page_access_token)=[^&\s"]+/g, "$1=***")
-    .replace(/sk-ant-[\w-]+/g, "sk-ant-***");
+    .replace(/sk-ant-[\w-]+/g, "sk-ant-***")
+    .replace(/bot\d+:[\w-]+/g, "bot***");
 }
