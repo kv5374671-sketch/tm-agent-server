@@ -18,7 +18,7 @@ export async function tg(text) {
   if (!config.tgToken || !config.tgChat) return false;
   try {
     const r = await fetch(`${config.tgBase}/bot${config.tgToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: config.tgChat, text: String(text).slice(0, 3500) }), signal: AbortSignal.timeout(20000) });
+      body: JSON.stringify({ chat_id: config.tgChat, text: (config.mode === "live" ? "" : "🧪 [MÁY CHỦ TẬP DƯỢT — chưa gửi khách] ") + String(text).slice(0, 3500) }), signal: AbortSignal.timeout(20000) });
     return r.ok;
   } catch (e) { logEvent("tg_error", redact(e.message)); return false; }
 }
