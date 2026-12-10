@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS imgs (id TEXT PRIMARY KEY, mime TEXT, bytes INTEGER, 
 `);
 
 // thêm cột mới cho bảng cũ (bỏ qua nếu đã có)
-for (const sql of ["ALTER TABLE convs ADD COLUMN handled TEXT", "ALTER TABLE msgs ADD COLUMN att TEXT"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE convs ADD COLUMN handled TEXT", "ALTER TABLE msgs ADD COLUMN att TEXT", "ALTER TABLE msgs ADD COLUMN vid TEXT"]) { try { db.exec(sql); } catch {} }
 
 export const kvGet = (k, d = null) => { const r = db.prepare("SELECT v FROM kv WHERE k=?").get(k); return r ? JSON.parse(r.v) : d; };
 export const kvSet = (k, v) => db.prepare("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, JSON.stringify(v));

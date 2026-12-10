@@ -57,6 +57,8 @@ export function imgUrls(m) {
   return (m.attachments || []).map(a => ({ t: String(a.type || a.mime_type || "").toLowerCase(), u: a.url || a.payload?.url || a.preview_url || "" }))
     .filter(a => /^https:\/\//.test(a.u) && !a.t.includes("sticker") && (a.t.includes("photo") || a.t.includes("image") || /\.(jpe?g|png|webp)$/i.test(a.u.split("?")[0]))).map(a => a.u).slice(0, 6);
 }
+// mã video TikTok khách chia sẻ (để biết khách hỏi máy nào)
+export const vidIds = m => [...new Set([...JSON.stringify([m.attachments, m.message] || "").matchAll(/(?:\/video\/|\/player\/v1\/|item_id=|video_id=|"item_id":"?|"video_id":"?)(\d{15,})/g)].map(x => x[1]))];
 export function imgCount(m) {
   return (m.attachments || []).filter(a => {
     const t = String(a.type || a.mime_type || "").toLowerCase(), u = a.url || a.payload?.url || a.preview_url || "";

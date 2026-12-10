@@ -18,7 +18,7 @@ const say = (c, who, text, ago = 0) => { msgs[c.id].push({ id: c.id + "-" + msgs
 const fake = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x"); let body = ""; for await (const ch of req) body += ch;
   res.setHeader("content-type", "application/json");
-  if (u.pathname === "/v1/messages") { return res.end(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ tra_loi: "cậu mua tay nam hay tay nữ đeo đó?", chuyen_khanh: false, ly_do: "x", loai_khach: "mua", nhu_cau: {}, goi_y_so: [], may_chinh_xac: "", giai_doan: "kham_pha", tu_gui: "", ...aiOut }) }], usage: { input_tokens: 100, cache_read_input_tokens: 5000, output_tokens: 50 } })); }
+  if (u.pathname === "/v1/messages") { globalThis.lastAI = body; return res.end(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ tra_loi: "cậu mua tay nam hay tay nữ đeo đó?", chuyen_khanh: false, ly_do: "x", loai_khach: "mua", nhu_cau: {}, goi_y_so: [], may_chinh_xac: "", giai_doan: "kham_pha", tu_gui: "", ...aiOut }) }], usage: { input_tokens: 100, cache_read_input_tokens: 5000, output_tokens: 50 } })); }
   if (u.pathname.includes("/sendMessage")) { tgs.push(JSON.parse(body).text); return res.end('{"ok":true}'); }
   if (u.pathname.endsWith("/upload_contents")) { uploads.push(body.length); return res.end(JSON.stringify({ success: true, id: "CID" + uploads.length })); }
   const mm = u.pathname.match(/pages\/([^/]+)\/conversations\/([^/]+)\/messages/);
@@ -84,7 +84,7 @@ assert.equal(posts.at(-1).message, "Chiếc S10 nữ 8tr5 c nhé");
 assert.equal((await fetch(H + "/import/data", { method: "POST", body: "{}" })).status, 403);
 await fetch(H + "/import/img?id=A1", { method: "POST", headers: { "x-sync-key": "sk", "content-type": "image/jpeg" }, body: Buffer.alloc(1000, 1) });
 await fetch(H + "/import/img?id=A2", { method: "POST", headers: { "x-sync-key": "sk", "content-type": "image/jpeg" }, body: Buffer.alloc(1000, 2) });
-r = await fetch(H + "/import/data", { method: "POST", headers: { "x-sync-key": "sk" }, body: JSON.stringify({ kho: [{ id: "k1", so: "12", doi: "Series 10", size: "42", mau: "nhôm hồng", pin: "100", bh: "", gia: 8500000, status: "con", anh: ["A1", "A2"] }], bl: ["Ib shop nha ạ"], kien_thuc: "LUẬT THỬ" }) });
+r = await fetch(H + "/import/data", { method: "POST", headers: { "x-sync-key": "sk" }, body: JSON.stringify({ kho: [{ id: "k1", so: "12", doi: "Series 10", size: "42", mau: "nhôm hồng", pin: "100", bh: "", gia: 8500000, status: "con", anh: ["A1", "A2"], vids: ["7716123681663061268"] }], bl: ["Ib shop nha ạ"], kien_thuc: "LUẬT THỬ" }) });
 assert.ok((await r.json()).ok);
 const z = conv(ZPID, "z1", "INBOX", "Ba Khang"); say(z, "u9", "a xem máy nào", 60e3); await tick(); await settle();
 r = await fetch(H + "/api/card", { method: "POST", headers: auth, body: JSON.stringify({ conv_id: "z1", so: "12" }) }); await settle();
@@ -99,7 +99,12 @@ await settle(); await tick(); await settle();
 const shopT = msgs.t1.filter(m => m.from.id === PID).length;
 assert.ok(shopT <= 10, "TikTok tối đa 10 tin, đã gửi " + shopT);
 
-// 8) không lộ token
+// 8) khách gửi video của shop -> AI được báo đúng máy
+const v = conv(PID, "v1", "INBOX", "Video Khách"); msgs.v1.push({ id: "v1-0", from: { id: "u7" }, message: "", attachments: [{ type: "video", payload: { url: "https://www.tiktok.com/player/v1/7716123681663061268?x=1" } }], inserted_at: iso(Date.now()) });
+say(v, "u7", "E xin giá ạ"); await tick(); await wait(300); await settle();
+assert.ok(String(globalThis.lastAI).includes("máy số 12"), "AI phải biết khách gửi video máy số 12");
+
+// 9) không lộ token
 const page = await (await fetch(H + "/", { headers: auth })).text();
 assert.ok(!page.includes("TK1") && !page.includes("sk-ant-test"));
 

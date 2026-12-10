@@ -7,7 +7,7 @@ import { config, redact } from "./config.js";
 import { db, kvGet, kvSet, logEvent } from "./db.js";
 import { askClaude, autoOn } from "./ai.js";
 import { queueSend, ttLeft, isTT, processQueue, setFinalFailHandler } from "./send.js";
-import { cardMsg, khoCon, blList } from "./shop.js";
+import { cardMsg, khoCon, khoAll, blList } from "./shop.js";
 import { fromPage } from "./pancake.js";
 
 const H48 = 48 * 3600e3;
@@ -25,7 +25,15 @@ export async function tg(text) {
 
 setFinalFailHandler((d, why) => tg(`⚠️ GỬI LỖI — khách CHƯA nhận: ${d.name || ""}\n${String(d.final || "").slice(0, 120)}${d.imgs && d.imgs !== "[]" ? " +ảnh" : ""}\nLý do: ${String(why).slice(0, 160)}\nMở app → lọc "⚠️ Gửi lỗi" → gửi lại.`));
 
-const convMsgs = cid => db.prepare("SELECT id, from_page, text, imgs, at FROM msgs WHERE conv_id=? ORDER BY at").all(cid).map(m => ({ id: m.id, me: !!m.from_page, t: m.text, img: m.imgs, at: m.at }));
+const convMsgs = cid => db.prepare("SELECT id, from_page, text, imgs, at, vid FROM msgs WHERE conv_id=? ORDER BY at").all(cid).map(m => ({ id: m.id, me: !!m.from_page, t: m.text, img: m.imgs, at: m.at, vid: m.vid }));
+// khách gửi video của shop -> ghi rõ máy nào để AI biết khách hỏi đúng chiếc đó
+export function vidNote(vid) {
+  if (!vid) return "";
+  const kho = khoAll();
+  return String(vid).split(",").filter(Boolean).map(id => { const k = kho.find(k => (k.vids || []).includes(id));
+    return k ? ` [khách gửi VIDEO của shop = máy số ${k.so || "?"}: ${[k.doi, k.size ? k.size + "mm" : "", k.mau].filter(Boolean).join(" ")}${k.status === "ban" ? " (ĐÃ BÁN)" : ""} — khách đang hỏi đúng chiếc này]`
+      : ` [khách gửi video TikTok mã ${id} — chưa khớp máy nào trong Kho, hỏi lại khách chiếc nào hoặc chuyển Khánh]`; }).join("");
+}
 const skipPending = cid => db.prepare("UPDATE drafts SET status='skipped' WHERE conv_id=? AND status='pending'").run(cid);
 
 // Khánh có đang tự nói chuyện với khách này không (48h): tin shop không do máy chủ tự gửi
@@ -77,7 +85,7 @@ async function handleInbox(pg, c, lastId) {
   const last = msgs[msgs.length - 1];
   if (!last || last.me || last.id !== lastId) return;            // shop đã trả lời / khách nhắn thêm (sẽ có lượt mới)
   const name = c.customers?.[0]?.name || "Khách";
-  const chat = msgs.slice(-20).map(m => `${m.me ? "SHOP" : "KHÁCH"}: ${m.t}${m.img ? ` [gửi ${m.img} ảnh]` : ""}`);
+  const chat = msgs.slice(-20).map(m => `${m.me ? "SHOP" : "KHÁCH"}: ${m.t}${m.img ? ` [gửi ${m.img} ảnh]` : ""}${m.me ? "" : vidNote(m.vid)}`);
   const out = await askClaude(chat);
   if (!out) return;                                               // chưa có khoá API
   const now2 = convMsgs(cid); if (now2[now2.length - 1]?.id !== lastId) return;   // trong lúc soạn đã có tin mới

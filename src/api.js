@@ -7,6 +7,7 @@ import { db, kvGet, kvSet, logEvent } from "./db.js";
 import { queueSend, processQueue, ttLeft, isTT } from "./send.js";
 import { cardMsg, khoAll, khoCon, xungOf, blList } from "./shop.js";
 import { askClaude } from "./ai.js";
+import { vidNote } from "./agent.js";
 
 const IMG_DIR = join(config.dataDir, "img"); mkdirSync(IMG_DIR, { recursive: true });
 const json = (res, code, o) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(o)); };
@@ -84,8 +85,8 @@ export async function api(req, res, url) {
   }
   if (p === "/api/card" && m === "POST") { const b = await jbody(req); try { return json(res, 200, { ok: true, id: cardFor(b.conv_id, b.so, true) }); } catch (e) { return json(res, 400, { error: e.message }); } }
   if (p === "/api/ai" && m === "POST") {
-    const b = await jbody(req), msgs = db.prepare("SELECT from_page, text, imgs FROM msgs WHERE conv_id=? ORDER BY at DESC LIMIT 20").all(b.conv_id).reverse();
-    try { const out = await askClaude(msgs.map(x => `${x.from_page ? "SHOP" : "KHÁCH"}: ${x.text}${x.imgs ? ` [gửi ${x.imgs} ảnh]` : ""}`)); return out ? json(res, 200, out) : json(res, 400, { error: "Máy chủ chưa có khoá API Claude" }); }
+    const b = await jbody(req), msgs = db.prepare("SELECT from_page, text, imgs, vid FROM msgs WHERE conv_id=? ORDER BY at DESC LIMIT 20").all(b.conv_id).reverse();
+    try { const out = await askClaude(msgs.map(x => `${x.from_page ? "SHOP" : "KHÁCH"}: ${x.text}${x.imgs ? ` [gửi ${x.imgs} ảnh]` : ""}${x.from_page ? "" : vidNote(x.vid)}`)); return out ? json(res, 200, out) : json(res, 400, { error: "Máy chủ chưa có khoá API Claude" }); }
     catch (e) { return json(res, 500, { error: e.message }); }
   }
   if (p.startsWith("/api/draft/") && m === "POST") {
