@@ -8,7 +8,7 @@ import { api, authed, login, serveImg, importData } from "./api.js";
 import { processQueue, recoverOnBoot } from "./send.js";
 import { readFileSync } from "node:fs";
 
-const BUILD = "s2-1112b";
+const BUILD = "s2-1112c";
 const APP_HTML = () => readFileSync(new URL("./app.html", import.meta.url));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const vnDay = ms => new Date(ms + config.tz * 60e3).toISOString().slice(0, 10);
@@ -78,6 +78,7 @@ table{border-collapse:collapse;width:100%;background:#fff;border-radius:10px;ove
 <h1>T&amp;M Agent · máy chủ</h1>
 <div class="m">Bản ${esc(s.build)} · cập nhật ${esc(vnTime(s.now))} · trang tự làm mới mỗi phút · <a href="/app">Mở app nhắn tin</a></div>
 <div class="k" style="margin-top:8px"><div><b class="${config.mode === "live" ? "ok" : "bad"}">${config.mode === "live" ? "ĐANG GỬI THẬT" : "TẬP DƯỢT"}</b>${config.mode === "live" ? "Máy chủ gửi tin cho khách" : "Máy chủ soạn và quyết định nhưng KHÔNG gửi (Mac vẫn làm chính)"}</div>
+<div><b class="${config.autoSend ? "bad" : "ok"}">${config.autoSend ? "BẬT" : "TẮT"}</b>Tự gửi tin cho khách (thẻ máy, hỏi nhu cầu, tình huống). Trả lời bình luận bằng câu mẫu vẫn chạy</div>
 <div><b>${config.claudeKey ? "Có" : "Chưa"}</b>Khoá API Claude (${esc(config.claudeModel)})</div>
 <div><b>${s.aiToday.n}</b>Lượt AI hôm nay · ~$${s.aiToday.usd.toFixed(2)}</div></div>
 <h2>Tình trạng</h2><div class="k">

@@ -34,7 +34,7 @@ const fake = createServer(async (req, res) => {
 });
 await new Promise(r => fake.listen(0, r));
 const base = `http://127.0.0.1:${fake.address().port}`;
-Object.assign(process.env, { PANCAKE_BASE: base, CLAUDE_BASE: base, TG_BASE: base, ANTHROPIC_API_KEY: "sk-ant-test", TG_TOKEN: "1:x", TG_CHAT: "9", MODE: "live",
+Object.assign(process.env, { PANCAKE_BASE: base, CLAUDE_BASE: base, TG_BASE: base, ANTHROPIC_API_KEY: "sk-ant-test", TG_TOKEN: "1:x", TG_CHAT: "9", MODE: "live", AUTO_SEND: "on",
   PAGES: JSON.stringify([{ name: "TikTok", page_id: PID, token: "TK1" }, { name: "Zalo", page_id: ZPID, token: "TK2" }]), ADMIN_PASS: "pw", SYNC_KEY: "sk", DATA_DIR: mkdtempSync(join(tmpdir(), "tm-")), NO_AUTOSTART: "1" });
 
 const { tick } = await import("../src/poller.js");

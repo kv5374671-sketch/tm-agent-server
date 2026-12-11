@@ -31,6 +31,8 @@ export const config = {
   tgToken: process.env.TG_TOKEN || "",
   tgChat: process.env.TG_CHAT || "",
   syncKey: process.env.SYNC_KEY || "",
+  // 11/12 Khánh hoãn tự gửi: mặc định TẮT. Chỉ bật khi Railway có biến AUTO_SEND=on
+  autoSend: process.env.AUTO_SEND === "on",
   autoWaitMin: Math.max(1, Number(process.env.AUTO_WAIT_MIN) || 5)
 };
 

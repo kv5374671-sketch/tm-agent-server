@@ -97,7 +97,7 @@ async function handleInbox(pg, c, lastId) {
 
   // 1) biết chắc khách hỏi máy số nào, LẦN HỎI ĐẦU (shop chưa trả lời 24h, chưa gửi thẻ máy đó) -> tự gửi thẻ máy (Khánh 08/12)
   const so = String(out.may_chinh_xac || "").trim(), km = so && !out.chuyen_khanh ? khoCon().find(k => String(k.so) === so) : null;
-  if (km) {
+  if (km && config.autoSend) {
     const shop24 = msgs.some(m => m.me && Date.now() - m.at < 24 * 3600e3) || db.prepare("SELECT 1 FROM drafts WHERE conv_id=? AND status IN ('sent','send_requested','sending','shadow') AND asked_at>?").get(cid, Date.now() - 24 * 3600e3);
     const sentCard = db.prepare("SELECT 1 FROM drafts WHERE conv_id=? AND card_so=? AND status<>'skipped'").get(cid, String(km.so));
     if (!shop24 && !sentCard && left > 1 + (km.anh || []).length) {
@@ -111,19 +111,20 @@ async function handleInbox(pg, c, lastId) {
   if (ph === "du_thong_tin") {
     setTag("handoff", cid, new Date().toISOString());
     tg(`✅ ${out.loai_khach === "ban" ? "KHÁCH BÁN" : "KHÁCH MUA"} ĐỦ THÔNG TIN · ${name} (${pg.name})\n${String(out.ly_do || "").slice(0, 300)}\nVào nhắn chốt nhé.`);
-  } else if (txt && !out.chuyen_khanh && ["kham_pha", "tu_choi_thu"].includes(ph) && !active && !handed && left > 1 && kvGet("autoDiscover", true) !== false) {
+  } else if (txt && !out.chuyen_khanh && ["kham_pha", "tu_choi_thu"].includes(ph) && !active && !handed && left > 1 && config.autoSend && kvGet("autoDiscover", true) !== false) {
     queueSend({ ...base, kind: "text", final: txt, auto: true, why: ph === "tu_choi_thu" ? "Tự từ chối thu (pin dưới 90%)" : "Tự hỏi nhu cầu (giai đoạn khám phá)" });
     return;
   }
   // 3) nháp chờ Khánh (có thể hẹn tự gửi sau N phút nếu khớp tình huống Khánh đã dạy)
   const r = autoOn().find(x => x.id === String(out.tu_gui || "").trim());
-  const plan = r && !out.chuyen_khanh && txt && !active && !handed ? { auto_rule: r.id, auto_at: Date.now() + config.autoWaitMin * 60e3 } : {};
+  const plan = config.autoSend && r && !out.chuyen_khanh && txt && !active && !handed ? { auto_rule: r.id, auto_at: Date.now() + config.autoWaitMin * 60e3 } : {};
   insertDraft({ ...base, draft: txt, hand: out.chuyen_khanh ? 1 : 0, why: out.ly_do || "", ...plan });
   if (out.chuyen_khanh && ph !== "du_thong_tin") tg(`👋 CHUYỂN KHÁNH · ${name} (${pg.name})\n${String(out.ly_do || "").slice(0, 300)}`);
 }
 
 // ---- nháp hẹn giờ tự gửi
 export function autoDue() {
+  if (!config.autoSend) return;
   for (const d of db.prepare("SELECT * FROM drafts WHERE status='pending' AND auto_at IS NOT NULL AND auto_at<=? AND (auto_off IS NULL OR auto_off='')").all(Date.now())) {
     const msgs = convMsgs(d.conv_id), last = msgs[msgs.length - 1];
     const off = why => db.prepare("UPDATE drafts SET auto_at=NULL, auto_off=? WHERE id=?").run(why, d.id);
