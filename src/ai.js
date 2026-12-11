@@ -38,11 +38,11 @@ export async function askClaude(chatLines, { images = [] } = {}) {
   if (!config.claudeKey) { if (Date.now() - lastWarn > 3600e3) { lastWarn = Date.now(); logEvent("ai_off", "Chưa có ANTHROPIC_API_KEY — máy chủ chưa soạn nháp"); } return null; }
   const content = [];
   for (const b of images) content.push({ type: "image", source: { type: "base64", media_type: b.mime || "image/jpeg", data: b.data } });
-  content.push({ type: "text", text: `# ĐOẠN CHAT (cũ → mới)\n${chatLines.join("\n")}\n\nSoạn câu trả lời cho tin cuối của KHÁCH.\n\n${OUT}` });
+  content.push({ type: "text", text: `# ĐOẠN CHAT (cũ → mới)\n${chatLines.join("\n")}\n\nSoạn câu trả lời cho tin cuối của KHÁCH.\n\n${OUT}\n\nTrả kết quả bằng cách GỌI CÔNG CỤ ket_qua (không viết chữ ngoài công cụ).` });
   // 11/12: bắt AI trả qua công cụ "ket_qua" -> luôn ra JSON đúng dạng (trước đó ~10 lần/giờ AI trả chữ thường, khách đó mất nháp)
   const body = { model: config.claudeModel, max_tokens: 2000,
     tools: [{ name: "ket_qua", description: "Trả kết quả soạn tin, đủ các trường được yêu cầu trong tin người dùng.", input_schema: { type: "object", additionalProperties: true } }],
-    tool_choice: { type: "tool", name: "ket_qua" }, system: [{ type: "text", text: buildSystem(), cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content }] };
+    tool_choice: { type: "auto" }, system: [{ type: "text", text: buildSystem(), cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content }] };
   const t0 = Date.now();
   const r = await fetch(`${config.claudeBase}/v1/messages`, {
     method: "POST", signal: AbortSignal.timeout(90000),
