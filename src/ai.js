@@ -39,7 +39,10 @@ export async function askClaude(chatLines, { images = [] } = {}) {
   const content = [];
   for (const b of images) content.push({ type: "image", source: { type: "base64", media_type: b.mime || "image/jpeg", data: b.data } });
   content.push({ type: "text", text: `# ĐOẠN CHAT (cũ → mới)\n${chatLines.join("\n")}\n\nSoạn câu trả lời cho tin cuối của KHÁCH.\n\n${OUT}` });
-  const body = { model: config.claudeModel, max_tokens: 1200, system: [{ type: "text", text: buildSystem(), cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content }] };
+  // 11/12: bắt AI trả qua công cụ "ket_qua" -> luôn ra JSON đúng dạng (trước đó ~10 lần/giờ AI trả chữ thường, khách đó mất nháp)
+  const body = { model: config.claudeModel, max_tokens: 2000,
+    tools: [{ name: "ket_qua", description: "Trả kết quả soạn tin, đủ các trường được yêu cầu trong tin người dùng.", input_schema: { type: "object", additionalProperties: true } }],
+    tool_choice: { type: "tool", name: "ket_qua" }, system: [{ type: "text", text: buildSystem(), cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content }] };
   const t0 = Date.now();
   const r = await fetch(`${config.claudeBase}/v1/messages`, {
     method: "POST", signal: AbortSignal.timeout(90000),
@@ -53,5 +56,9 @@ export async function askClaude(chatLines, { images = [] } = {}) {
   const day = new Date(Date.now() + config.tz * 60e3).toISOString().slice(0, 10), k = "usage:" + day, us = kvGet(k, { n: 0, in: 0, cw: 0, cr: 0, out: 0, ms: 0 });
   us.n++; us.in += u.input_tokens || 0; us.cw += u.cache_creation_input_tokens || 0; us.cr += u.cache_read_input_tokens || 0; us.out += u.output_tokens || 0; us.ms += Date.now() - t0;
   kvSet(k, us);
-  return parseOut((j.content || []).filter(x => x.type === "text").map(x => x.text).join(""));
+  const tool = (j.content || []).find(x => x.type === "tool_use" && x.input && typeof x.input === "object");
+  if (tool) return tool.input;
+  const txt = (j.content || []).filter(x => x.type === "text").map(x => x.text).join("");
+  try { return parseOut(txt); }
+  catch (e) { throw new Error(`${e.message} (stop=${j.stop_reason || "?"}; ${redact(txt.slice(0, 120))})`); }
 }

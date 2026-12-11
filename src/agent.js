@@ -16,11 +16,17 @@ const setTag = (k, cid, v) => { const t = tags(); t[k] = { ...(t[k] || {}) }; if
 
 export async function tg(text) {
   if (!config.tgToken || !config.tgChat) return false;
-  try {
-    const r = await fetch(`${config.tgBase}/bot${config.tgToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: config.tgChat, text: (config.mode === "live" ? "" : "🧪 [MÁY CHỦ TẬP DƯỢT — chưa gửi khách] ") + String(text).slice(0, 3500) }), signal: AbortSignal.timeout(20000) });
-    return r.ok;
-  } catch (e) { logEvent("tg_error", redact(e.message)); return false; }
+  const body = JSON.stringify({ chat_id: config.tgChat, text: (config.mode === "live" ? "" : "🧪 [MÁY CHỦ TẬP DƯỢT — chưa gửi khách] ") + String(text).slice(0, 3500) });
+  let last = "";
+  for (let i = 0; i < 4; i++) {          // 11/12: mạng tới Telegram chập chờn ("fetch failed") -> thử lại 4 lần
+    try {
+      const r = await fetch(`${config.tgBase}/bot${config.tgToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(20000) });
+      if (r.ok) return true;
+      last = `HTTP ${r.status}`; if (r.status < 500 && r.status !== 429) break;
+    } catch (e) { last = `${e.message}${e.cause?.code ? " " + e.cause.code : ""}`; }
+    await new Promise(ok => setTimeout(ok, [2000, 5000, 15000][i] || 0));
+  }
+  logEvent("tg_error", redact(last)); return false;
 }
 
 setFinalFailHandler((d, why) => tg(`⚠️ GỬI LỖI — khách CHƯA nhận: ${d.name || ""}\n${String(d.final || "").slice(0, 120)}${d.imgs && d.imgs !== "[]" ? " +ảnh" : ""}\nLý do: ${String(why).slice(0, 160)}\nMở app → lọc "⚠️ Gửi lỗi" → gửi lại.`));
