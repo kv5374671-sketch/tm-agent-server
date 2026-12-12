@@ -152,7 +152,8 @@ function inFilter(c){
 }
 function renderList(){
   $("flt").innerHTML = FL.map(([k, l]) => { const n = k === "all" ? "" : ` ${convs.filter(c => { const f0 = filter; filter = k; const ok = inFilter(c); filter = f0; return ok; }).length}`; return `<button class="${filter === k ? "on" : ""}" data-f="${k}">${l}${n}</button>`; }).join("");
-  const v = convs.filter(inFilter);
+  // 12/12 Khánh: tin CHƯA TRẢ LỜI lên đầu (mới nhất trước), còn lại theo tin mới nhất
+  const v = convs.filter(inFilter).sort((a, b) => (needReply(b) - needReply(a)) || ((b.last_at || 0) - (a.last_at || 0)));
   $("list").innerHTML = v.map(c => {
     const d = c.drafts || [], nr = needReply(c), hot = nr && HOT.test(c.last_text || "");
     const tg = [d.some(x => x.status === "send_failed") ? `<span class="tag bad">gửi lỗi</span>` : "", d.some(x => x.auto_at) ? `<span class="tag ai">🤖 sắp tự gửi</span>` : "", c.handoff ? `<span class="tag ok">đủ thông tin</span>` : "", hot ? `<span class="tag hot">🔥</span>` : "", c.quen ? `<span class="tag ok">⭐</span>` : ""].join("");
