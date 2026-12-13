@@ -8,7 +8,7 @@ import { api, authed, login, serveImg, importData } from "./api.js";
 import { processQueue, recoverOnBoot } from "./send.js";
 import { readFileSync } from "node:fs";
 
-const BUILD = "s2-1312c";
+const BUILD = "s2-1412a";
 const APP_HTML = () => readFileSync(new URL("./app.html", import.meta.url));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const vnDay = ms => new Date(ms + config.tz * 60e3).toISOString().slice(0, 10);

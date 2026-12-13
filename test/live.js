@@ -109,7 +109,14 @@ const v = conv(PID, "v1", "INBOX", "Video Khách"); msgs.v1.push({ id: "v1-0", f
 say(v, "u7", "E xin giá ạ"); await tick(); await wait(300); await settle();
 assert.ok(String(globalThis.lastAI).includes("máy số 12"), "AI phải biết khách gửi video máy số 12");
 
-// 9) không lộ token
+// 9) quét bù bình luận 72h (giống Mac "BÙ BL"): bình luận chưa ai trả lời -> trả lời đúng 1 lần
+const { catchUp } = await import("../src/poller.js");
+const cb = conv(PID, "cb1", "COMMENT", "Bình luận sót"); say(cb, "u9", "giá sao shop", 3600e3);
+const nb = posts.filter(p => p.conv === "cb1").length;
+await catchUp(true); await settle(); await catchUp(true); await settle();
+assert.equal(posts.filter(p => p.conv === "cb1" && p.action === "reply_comment").length - nb, 1, "quét bù trả lời bình luận sót đúng 1 lần");
+
+// 10) không lộ token
 const page = await (await fetch(H + "/", { headers: auth })).text();
 assert.ok(!page.includes("TK1") && !page.includes("sk-ant-test"));
 

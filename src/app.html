@@ -8,6 +8,10 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>T&amp;M Agent</title>
 <style>
+#qr{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}#qr button{flex:none;border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 10px;font-size:13px;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#qr button.e{color:var(--brand)}
+.tag.mua{background:#e3edff;color:#2457c5}.tag.ban{background:#fff1d6;color:#8a5a00}.tag.back{background:#ffe4dc;color:#b2361a}
+#chf{border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;font-size:14px}#luot{border:0;background:var(--brand);color:#fff;border-radius:10px;padding:8px 10px;font-size:14px;white-space:nowrap}#next{display:none}#chat.luot #next{display:inline-block}
+.gtab{width:100%;border-collapse:collapse}.gtab td{padding:3px}.gtab input{width:100%}
 .row{content-visibility:auto;contain-intrinsic-size:auto 68px}button,a,textarea,input{touch-action:manipulation}
 html,body{max-width:100%;overflow-x:hidden}
 :root{--bg:#f4f5f8;--card:#fff;--ink:#16202e;--mute:#6b7586;--line:#e4e7ee;--brand:#0f1b2d;--acc:#2f6bff;--ok:#0b7a4b;--bad:#c4301c;--warn:#b25e00;--me:#0f1b2d}
@@ -51,7 +55,7 @@ main{padding-bottom:70px}
 .inrow .send{background:var(--acc);color:#fff;border:0;border-radius:18px;padding:9px 16px;font-weight:600}
 .inrow .plus{border:1px solid var(--line);background:#fff;border-radius:50%;width:40px;height:40px;font-size:20px}
 .note{font-size:13px;color:var(--mute);padding:2px 4px 6px}.note.err{color:var(--bad)}
-.tray{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 8px}.tray button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;font-size:13px}
+.tray{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 8px}.tray button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;font-size:13px}.tray button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 /* cards / forms */
 .pad{padding:12px}.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
 .box h3{margin:0 0 8px;font-size:15px}.small{font-size:13px;color:var(--mute)}
@@ -75,7 +79,7 @@ main{padding-bottom:70px}
 <header><h1 id="ttl">Tin nhắn</h1><span id="mode" class="mode"></span><button id="dash" title="Số liệu">📊</button></header>
 <main>
   <section id="v-list">
-    <div class="tools"><input id="q" placeholder="Tìm khách…" autocomplete="off"></div>
+    <div class="tools"><input id="q" placeholder="Tìm khách…" autocomplete="off"><select id="chf"><option value="all">Mọi kênh</option><option value="tt">TikTok</option><option value="zl">Zalo</option></select><button id="luot" title="Lướt từng khách đang chờ">▶ Lướt</button></div>
     <div class="chips" id="flt"></div>
     <div id="list"></div>
   </section>
@@ -87,11 +91,12 @@ main{padding-bottom:70px}
 </div>
 
 <div id="chat" class="hide">
-  <header><button id="back">‹</button><h1 id="cname"></h1><span id="cinfo" class="mode"></span></header>
+  <header><button id="back">‹</button><h1 id="cname"></h1><span id="cinfo" class="mode"></span><button id="next" class="mode" title="Khách đang chờ tiếp theo">Tiếp ›</button></header>
   <div id="msgs"></div>
   <div id="compose">
     <div class="sug" id="sug"></div>
-    <div class="tray hide" id="tray"><button id="phBtn">📷 Ảnh</button><input id="phIn" type="file" accept="image/*" multiple hidden><button id="tQuen">⭐ Đã mua</button><button id="tSkip">Bỏ qua khách này</button><button id="tDay">🎓 Dạy agent</button><button id="tAuto">🤖 Tự gửi kiểu này</button></div>
+    <div id="qr"></div>
+    <div class="tray hide" id="tray"><button id="phBtn">📷 Ảnh</button><input id="phIn" type="file" accept="image/*" multiple hidden><button id="tMua">🛒 Khách mua</button><button id="tBan">💰 Khách bán</button><button id="tQuen">⭐ Đã mua</button><button id="tSkip">Bỏ qua khách này</button><button id="tDay">🎓 Dạy agent</button><button id="tAuto">🤖 Tự gửi kiểu này</button></div>
     <div class="ph-row" id="att"></div>
     <div class="note" id="cnote"></div>
     <div class="inrow"><button class="plus" id="plus">+</button><textarea id="txt" rows="1" placeholder="Nhập tin… (dạy: … / tự gửi: …)"></textarea><button class="send" id="send">Gửi</button></div>
@@ -132,7 +137,7 @@ let convs = [], mode = "shadow", view = "list", filter = "all", cflt = "chua", q
 const HOT = /(chốt|lấy|ship|cod|địa chỉ|đ\/c|sđt|số điện thoại|chuyển khoản|ck|qua shop|qua lấy|hẹn|mấy giờ|còn không|còn k|còn ko|giá bao nhiêu|bn|bao nhiêu)/i;
 // 13/12: chỉ vẽ lại khi nội dung THẬT SỰ đổi -> không giật, không reset vuốt ngang, không giải mã lại ảnh
 const setH = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; return true; } return false; };
-const needReply = c => !c.last_me && !c.mute;
+const needReply = c => !c.last_me && !c.mute && !c.done;
 const BYE = /^\s*(ok+[ea]?|oke+|okie|okay|dạ+|vâng|ừ+|uk|ừm|ok\s*e.*cảm ơn.*|.*c[aả]m [oơ]n.*|thanks?|tks|thank you|ẹc|hihi|haha|👍|❤️|🙏|\W+)\s*[.!]*\s*$/i;
 const pin = c => needReply(c) && Date.now() - (c.last_cust_at || 0) < 3 * 3600e3 && !BYE.test(c.last_text || "");
 const isCmt = c => c.type === "COMMENT";
@@ -143,13 +148,28 @@ async function loadList(){
 }
 function renderMode(){ const e = $("mode"); e.textContent = mode === "live" ? "Gửi thật" : "Tập dượt"; e.className = "mode" + (mode === "live" ? " live" : ""); }
 
-const FL = [["all","Tất cả"],["need","Chưa trả lời"],["hot","🔥 Nóng"],["auto","🤖 Agent đang lo"],["hand","👋 Cần mày"],["fail","⚠️ Gửi lỗi"],["quen","⭐ Đã mua"]];
+const FL = [["all","Tất cả"],["need","Chưa trả lời"],["hot","🔥 Nóng"],["back","Trả lời lại"],["mua","Khách mua"],["ban","Khách bán"],["hand","👋 Cần mày"],["fail","⚠️ Gửi lỗi"],["today","Hôm nay"],["auto","🤖 Agent đang lo"],["skip","Đã bỏ qua"],["mute","Đã ẩn"],["quen","⭐ Đã mua"]];
+let chf = "all";
+const CHK = c => String(c.page_id || "").startsWith("ttm_") ? "tt" : String(c.page_id || "").startsWith("pzl_") ? "zl" : "khac";
+const HOT_RE = /(^|[^\p{L}])(lấy|chốt|ship|gửi về|ck|chuyển khoản|stk|số tk|cọc|qua lấy|qua shop|địa chỉ|đ\/c)(?=$|[^\p{L}])|0\d{9}/iu;
+const fresh = c => Date.now() - (c.last_cust_at || 0) < 24 * 3600e3;
+const isBack = c => needReply(c) && fresh(c) && c.back_gap != null;
+const heat = c => !needReply(c) ? 0 : HOT_RE.test(c.run_text || c.last_text || "") ? 3 : isBack(c) ? 2 : 1;
+const gapTxt = ms => { const m = Math.round(ms / 60000); return m < 1 ? "ngay" : m < 60 ? `sau ${m}p` : m < 1440 ? `sau ${Math.floor(m / 60)}h` : `sau ${Math.floor(m / 1440)} ngày`; };
+const vnDay = t => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
 function inFilter(c){
   if (isCmt(c)) return false;
   if (query && !String(c.name).toLowerCase().includes(query)) return false;
+  if (chf !== "all" && CHK(c) !== chf) return false;
+  if (filter !== "mute" && c.mute) return false;
   const d = c.drafts || [];
-  if (filter === "need") return needReply(c);
-  if (filter === "hot") return needReply(c) && HOT.test(c.last_text || "");
+  if (filter === "need") return needReply(c) && fresh(c);
+  if (filter === "hot") return heat(c) >= 2;
+  if (filter === "back") return isBack(c);
+  if (filter === "mua" || filter === "ban") return c.loai === filter && !c.quen;
+  if (filter === "today") return vnDay(c.last_at || 0) === vnDay(Date.now());
+  if (filter === "skip") return !c.last_me && c.done && !c.mute;
+  if (filter === "mute") return !!c.mute;
   if (filter === "auto") return d.some(x => x.auto_at);
   if (filter === "hand") return !!c.handoff || d.some(x => x.hand && x.status === "pending");
   if (filter === "fail") return d.some(x => x.status === "send_failed");
@@ -162,8 +182,8 @@ function renderList(){
   // 13/12: chỉ GHIM lên đầu tin khách đang chờ THẬT (dưới 3 giờ, không phải câu chào/ok). Còn lại xếp theo tin mới nhất như Zalo
   const v = convs.filter(inFilter).sort((a, b) => (pin(b) - pin(a)) || ((b.last_at || 0) - (a.last_at || 0)));
   setH($("list"), v.map(c => {
-    const d = c.drafts || [], nr = needReply(c), hot = nr && HOT.test(c.last_text || "");
-    const tg = [d.some(x => x.status === "send_failed") ? `<span class="tag bad">gửi lỗi</span>` : "", d.some(x => x.auto_at) ? `<span class="tag ai">🤖 sắp tự gửi</span>` : "", c.handoff ? `<span class="tag ok">đủ thông tin</span>` : "", hot ? `<span class="tag hot">🔥</span>` : "", c.quen ? `<span class="tag ok">⭐</span>` : ""].join("");
+    const d = c.drafts || [], nr = needReply(c), h = heat(c), hot = h >= 2;
+    const tg = [d.some(x => x.status === "send_failed") ? `<span class="tag bad">gửi lỗi</span>` : "", d.some(x => x.auto_at) ? `<span class="tag ai">🤖 sắp tự gửi</span>` : "", c.handoff ? `<span class="tag ok">đủ thông tin</span>` : "", h === 3 ? `<span class="tag hot">🔥 Đang chốt</span>` : h === 2 ? `<span class="tag back">Trả lời lại ${gapTxt(c.back_gap)}</span>` : "", c.quen ? `<span class="tag ok">⭐</span>` : c.loai === "mua" ? `<span class="tag mua">Mua</span>` : c.loai === "ban" ? `<span class="tag ban">Bán</span>` : ""].join("");
     return `<button class="row ${nr ? "unread" : ""}" data-c="${esc(c.id)}"><span class="av">${esc((c.name || "?").trim().charAt(0).toUpperCase())}</span><span class="b">
       <span class="t"><span class="nm">${esc(c.name)}</span>${tg}<span class="tm ${nr && Date.now() - c.last_cust_at > 10 * 60e3 ? "wait" : ""}">${nr ? "chờ " + ago(c.last_cust_at) : ago(c.last_at)}</span></span>
       <span class="ln">${c.last_me ? "Bạn: " : ""}${esc(c.last_text || "[ảnh / đính kèm]")}</span><span class="small"> · ${ch(c)}</span></span></button>`;
@@ -171,6 +191,13 @@ function renderList(){
 }
 $("flt").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; renderList(); } };
 $("q").oninput = e => { query = e.target.value.trim().toLowerCase(); renderList(); };
+$("chf").onchange = e => { chf = e.target.value; renderList(); };
+// ---------- lướt từng khách đang chờ (giống "Lướt thẻ" trên Mac): khách lỗi gửi, đang chốt, trả lời lại lên trước
+let luot = false;
+const luotList = () => convs.filter(c => c.type !== "COMMENT" && (chf === "all" || CHK(c) === chf) && !c.mute && ((c.drafts || []).some(x => x.status === "send_failed") || (needReply(c) && fresh(c)))).sort((a, b) => ((b.drafts || []).some(x => x.status === "send_failed") - (a.drafts || []).some(x => x.status === "send_failed")) || (heat(b) - heat(a)) || ((a.last_cust_at || 0) - (b.last_cust_at || 0)));
+function luotNext(){ const l = luotList().filter(c => c.id !== cur); if (!l.length) { toast("Hết khách đang chờ 🎉"); luot = false; $("chat").classList.remove("luot"); $("back").click(); return; } openConv(l[0].id); }
+$("luot").onclick = () => { luot = true; $("chat").classList.add("luot"); luotNext(); };
+$("next").onclick = () => luotNext();
 $("list").onclick = e => { const b = e.target.closest("[data-c]"); if (b) openConv(b.dataset.c); };
 
 // ---------- bình luận
@@ -184,8 +211,8 @@ $("cflt").onclick = e => { const b = e.target.closest("[data-cf]"); if (b) { cfl
 $("clist").onclick = e => { const b = e.target.closest("[data-c]"); if (b) openConv(b.dataset.c); };
 
 // ---------- khung chat
-async function openConv(id){ cur = id; att = []; aiDraft = ""; $("txt").value = ""; $("chat").classList.remove("hide"); $("tray").classList.add("hide"); await loadConv(true); }
-$("back").onclick = () => { cur = null; curData = null; $("chat").classList.add("hide"); loadList(); };
+async function openConv(id){ loadMau(); cur = id; att = []; aiDraft = ""; $("txt").value = ""; $("chat").classList.remove("hide"); $("tray").classList.add("hide"); await loadConv(true); }
+$("back").onclick = () => { luot = false; $("chat").classList.remove("luot"); cur = null; curData = null; $("chat").classList.add("hide"); loadList(); };
 async function loadConv(scroll){
   if (!cur) return;
   try { curData = await call("/api/conv/" + encodeURIComponent(cur)); } catch(e){ $("cnote").textContent = e.message; return; }
@@ -212,11 +239,29 @@ $("msgs").onclick = async e => {
 };
 $("lb").onclick = () => $("lb").classList.add("hide");
 
+// ---------- câu mẫu (giống Mac): dùng nhiều lên đầu, gõ "/" để tìm
+let MAU = { list: [], cards: {} }, mauAt = 0;
+async function loadMau(force){ if (!force && Date.now() - mauAt < 60e3) return; try { MAU = await call("/api/mau"); mauAt = Date.now(); } catch {} renderQR(); }
+function renderQR(){
+  if (!cur) return;
+  const v = $("txt").value, slash = v.startsWith("/") ? v.slice(1).toLowerCase() : null;
+  const items = MAU.list.filter(x => slash === null || x.t.toLowerCase().includes(slash)).sort((a, b) => b.u - a.u || a.i - b.i);
+  setH($("qr"), items.map(x => `<button data-q="${x.i}" title="${esc(x.t)}">${esc(x.t)}</button>`).join("") + `<button class="e" data-medit="1">+ Sửa câu mẫu</button>`);
+}
+$("qr").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.medit) return openMau();
+  const x = MAU.list.find(m => String(m.i) === b.dataset.q); if (!x) return;
+  $("txt").value = x.t; grow(); renderQR(); $("txt").focus(); };
+function openMau(){
+  sheet("Câu mẫu", `<div class="box"><p class="small">Bấm câu mẫu trong khung chat là điền sẵn vào ô nhập. Câu nào mày gửi nhiều thì tự lên đầu.</p><div class="list" id="mList">${MAU.list.map(x => `<div class="it"><textarea>${esc(x.t)}</textarea></div>`).join("")}</div><button class="btn g" id="mAdd">+ Thêm câu</button> <button class="btn" id="mSave">Lưu</button></div>`);
+  $("mAdd").onclick = () => $("mList").insertAdjacentHTML("beforeend", `<div class="it"><textarea></textarea></div>`);
+  $("mSave").onclick = async () => { const v = [...$("mList").querySelectorAll("textarea")].map(t => t.value.trim()).filter(Boolean); await post("/api/set/mau", { v }); await loadMau(true); toast("Đã lưu câu mẫu"); $("shX").click(); };
+}
 function pendingDraft(){ return (curData?.drafts || []).find(d => d.status === "pending"); }
 function renderSug(){
   const d = pendingDraft(), used = {};
   for (const x of curData?.drafts || []) if (x.card_so) used[x.card_so] = (used[x.card_so] || 0) + 1;
-  const ks = kho.filter(k => k.status !== "ban" && k.gia > 0).sort((a, b) => (used[b.so] || 0) - (used[a.so] || 0));
+  const U = MAU.cards || {}; const ks = kho.filter(k => k.status !== "ban" && k.gia > 0).sort((a, b) => ((used[b.so] || 0) - (used[a.so] || 0)) || ((U[b.so] || 0) - (U[a.so] || 0)));
   setH($("sug"), `<button class="sc ai" data-ai="1"><span class="ic">AI</span><span><b>AI soạn</b><span>viết nháp mới</span></span></button>`
     + (d && d.draft ? `<button class="sc dr ${d.auto_at ? "auto" : ""}" data-use="1"><span class="ic">${d.auto_at ? "🤖" : "✎"}</span><span><b>${d.auto_at ? "Tự gửi lúc " + hhmm(d.auto_at) : d.hand ? "Nháp · cần mày" : "Nháp agent"}</b><span>${esc(d.draft)}</span></span></button>` : "")
     + (d && d.auto_at ? `<button class="sc" data-off="${esc(d.id)}"><span class="ic">✋</span><span><b>Đừng tự gửi</b><span>để t tự trả lời</span></span></button>` : "")
@@ -231,7 +276,7 @@ $("sug").onclick = async e => {
   if (b.dataset.card) { try { await post("/api/card", { conv_id: cur, so: b.dataset.card }); toast("Đang gửi thẻ máy " + (b.dataset.lb || b.dataset.card)); loadConv(true); } catch(err){ toast(err.message); } }
 };
 const grow = () => { const t = $("txt"); t.style.height = "auto"; t.style.height = Math.min(140, t.scrollHeight) + "px"; };
-$("txt").oninput = grow;
+$("txt").oninput = () => { grow(); if ($("txt").value.startsWith("/") || $("qr")._slash) { $("qr")._slash = $("txt").value.startsWith("/"); renderQR(); } };
 $("txt").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(min-width:900px)").matches) { e.preventDefault(); $("send").click(); } };
 $("send").onclick = async () => {
   const t = $("txt").value.trim(); if (!t && !att.length) return;
@@ -239,8 +284,17 @@ $("send").onclick = async () => {
   try { const j = await post("/api/send", { conv_id: cur, text: t, imgs: att, ai_draft: aiDraft }); $("txt").value = ""; att = []; aiDraft = ""; renderAtt(); grow(); if (j.note) toast(j.note); loadConv(true); }   // gửi xong vẫn ở lại cuộc này
   catch(e){ toast(e.message); } finally { $("send").disabled = false; }
 };
-$("plus").onclick = () => $("tray").classList.toggle("hide");
-$("tSkip").onclick = async () => { const d = pendingDraft(); if (d) await post(`/api/draft/${d.id}/skip`); await post("/api/tag", { conv_id: cur, k: "mute", v: true }); toast("Đã bỏ qua"); $("back").click(); };
+const updTray = () => { const c = convs.find(x => x.id === cur) || {}; $("tSkip").textContent = c.mute ? "Bỏ ẩn khách này" : "Bỏ qua khách này"; $("tMua").classList.toggle("on", c.loai === "mua"); $("tBan").classList.toggle("on", c.loai === "ban"); };
+$("plus").onclick = () => { updTray(); $("tray").classList.toggle("hide"); };
+$("tSkip").onclick = async () => { const c = convs.find(x => x.id === cur) || {};
+  if (c.mute) { await post("/api/tag", { conv_id: cur, k: "mute", v: null }); await post("/api/tag", { conv_id: cur, k: "skipN", v: null }); toast("Đã bỏ ẩn khách này"); return loadList(); }
+  const d = pendingDraft(); if (d) await post(`/api/draft/${d.id}/skip`);
+  const n = (c.skip_n || 0) + 1; await post("/api/tag", { conv_id: cur, k: "skipN", v: n });
+  if (n >= 2) { await post("/api/tag", { conv_id: cur, k: "mute", v: true }); toast("Bỏ qua lần 2 → đã ẩn khách này (xem ở lọc Đã ẩn)"); }
+  else { const lc = curData?.msgs?.filter(m => !m.from_page).pop(); if (lc) await post("/api/tag", { conv_id: cur, k: "done", v: String(lc.id) }); toast("Đã bỏ qua — khách nhắn thêm sẽ hiện lại"); }
+  if (luot) return luotNext(); $("back").click(); };
+const setLoai = async k => { const c = convs.find(x => x.id === cur); await post("/api/tag", { conv_id: cur, k: "loai", v: c?.loai === k ? null : k }); toast(c?.loai === k ? "Đã bỏ nhãn" : k === "mua" ? "Đã gắn: Khách mua" : "Đã gắn: Khách bán"); loadList(); };
+$("tMua").onclick = () => setLoai("mua"); $("tBan").onclick = () => setLoai("ban");
 $("tQuen").onclick = async () => { const on = !convs.find(c => c.id === cur)?.quen; await post("/api/tag", { conv_id: cur, k: "quen", v: on ? new Date().toISOString().slice(0, 10) : null }); toast(on ? "Đã đánh dấu đã mua ⭐" : "Đã bỏ đánh dấu"); loadList(); };
 $("tDay").onclick = () => { $("txt").value = "dạy: "; $("txt").focus(); };
 $("tAuto").onclick = () => { const k = (curData?.msgs || []).filter(m => !m.from_page && m.text).pop(); $("txt").value = "tự gửi: " + (k ? `khách nhắn kiểu "${k.text.slice(0, 100)}"` : ""); $("txt").focus(); };
@@ -292,16 +346,23 @@ function editKho(k){
 let autoSendOn = false;
 // ---------- cài đặt
 async function renderSet(){
-  const [bl, day, auto, disc] = await Promise.all(["bl","day","auto","autoDiscover"].map(k => call("/api/set/" + k).then(j => j.v).catch(() => null)));
+  const [bl, day, auto, disc, gia] = await Promise.all(["bl","day","auto","autoDiscover","gia"].map(k => call("/api/set/" + k).then(j => j.v).catch(() => null)));
   $("v-set").innerHTML = `
   <div class="box"><h3>🤖 Agent tự hỏi nhu cầu</h3><p class="small">Thẻ máy, hỏi tay nam/nữ, tầm tài chính, thông tin máy khách bán → agent tự gửi ngay. Đủ thông tin thì báo Telegram để mày vào chốt.</p>
     ${autoSendOn ? `<label><input type="checkbox" id="sDisc" ${disc === false ? "" : "checked"}> Bật</label>` : `<p class="note"><b>Đang TẮT toàn bộ tự gửi</b> (máy chủ chưa bật AUTO_SEND). Agent chỉ soạn nháp, mày bấm gửi. Trả lời bình luận bằng câu mẫu vẫn chạy.</p>`}</div>
+  <div class="box"><h3>💬 Câu mẫu bấm nhanh</h3><p class="small">Hiện ngay dưới thẻ máy trong khung chat. Dùng nhiều tự lên đầu, gõ "/" để tìm.</p><button class="btn" id="sMau">Sửa câu mẫu</button></div>
+  <div class="box"><h3>💲 Bảng giá tham khảo</h3><p class="small">Giá thấp nhất – cao nhất mày hay bán theo đời. Agent CHỈ dùng khi máy khách hỏi chưa có trong Kho, và nói "tầm … tuỳ chiếc".</p>
+    <table class="gtab" id="sGia"><tr><th>Đời máy</th><th>Từ</th><th>Đến</th></tr>${[...(gia || []), {}].map(x => `<tr><td><input class="f gm" value="${esc(x.m || "")}" placeholder="vd Series 10"></td><td><input class="f gt" value="${esc(x.tu || "")}" placeholder="7tr"></td><td><input class="f gd" value="${esc(x.den || "")}" placeholder="8tr5"></td></tr>`).join("")}</table>
+    <button class="btn g" id="sGiaAdd">+ Thêm dòng</button> <button class="btn" id="sGiaSave">Lưu bảng giá</button></div>
   <div class="box"><h3>🗨️ Câu trả lời bình luận</h3><p class="small">Xoay vòng, không xưng hô để hợp mọi khách.</p><div class="list" id="sBl">${(bl || []).map(t => `<div class="it"><textarea>${esc(t)}</textarea></div>`).join("")}</div><button class="btn g" id="sBlAdd">+ Thêm câu</button> <button class="btn" id="sBlSave">Lưu</button></div>
   <div class="box"><h3>🤖 Tình huống tự gửi (sau 5 phút nếu mày chưa trả lời)</h3><div class="list" id="sAuto">${(auto || []).map(r => `<div class="it" data-id="${esc(r.id)}"><label class="small"><input type="checkbox" class="aOn" ${r.on === false ? "" : "checked"}> ${esc(r.id)}${r.n ? " · đã tự gửi " + r.n + " lần" : ""}</label><textarea class="aKhi" placeholder="KHI…">${esc(r.khi)}</textarea><textarea class="aMau" placeholder="Câu mẫu">${esc(r.mau || "")}</textarea></div>`).join("") || `<p class="small">Chưa có. Trong chat gõ <b>tự gửi: …</b> để thêm.</p>`}</div><button class="btn" id="sAutoSave">Lưu</button></div>
   <div class="box"><h3>🎓 Bài mày dạy agent</h3><div class="list" id="sDay">${(day || []).map(t => `<div class="it"><textarea>${esc(t)}</textarea></div>`).join("") || `<p class="small">Chưa có. Trong chat gõ <b>dạy: …</b> để thêm.</p>`}</div><button class="btn" id="sDaySave">Lưu</button></div>
   <div class="box"><h3>📊 Số liệu</h3><p class="small">Khách chờ bao lâu, tin bỏ quá 30 phút, đối soát bình luận, chi phí AI.</p><a class="btn g" href="/" style="display:inline-block;text-decoration:none">Mở trang số liệu</a></div>`;
   const vals = id => [...$(id).querySelectorAll("textarea")].map(t => t.value.trim()).filter(Boolean);
   if ($("sDisc")) $("sDisc").onchange = e => post("/api/set/autoDiscover", { v: e.target.checked }).then(() => toast("Đã lưu"));
+  $("sMau").onclick = async () => { await loadMau(true); openMau(); };
+  $("sGiaAdd").onclick = () => $("sGia").insertAdjacentHTML("beforeend", `<tr><td><input class="f gm" placeholder="vd Series 10"></td><td><input class="f gt" placeholder="7tr"></td><td><input class="f gd" placeholder="8tr5"></td></tr>`);
+  $("sGiaSave").onclick = () => { const v = [...$("sGia").querySelectorAll("tr")].filter(tr => tr.querySelector(".gm")).map(tr => ({ m: tr.querySelector(".gm").value.trim(), tu: tr.querySelector(".gt").value.trim(), den: tr.querySelector(".gd").value.trim() })).filter(x => x.m && (x.tu || x.den)); post("/api/set/gia", { v }).then(() => toast("Đã lưu bảng giá")); };
   $("sBlAdd").onclick = () => $("sBl").insertAdjacentHTML("beforeend", `<div class="it"><textarea></textarea></div>`);
   $("sBlSave").onclick = () => post("/api/set/bl", { v: vals("sBl") }).then(() => toast("Đã lưu câu bình luận"));
   $("sDaySave").onclick = () => post("/api/set/day", { v: vals("sDay") }).then(() => toast("Đã lưu bài dạy"));

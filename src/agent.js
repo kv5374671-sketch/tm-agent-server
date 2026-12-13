@@ -8,7 +8,7 @@ import { db, kvGet, kvSet, logEvent } from "./db.js";
 import { askClaude, autoOn } from "./ai.js";
 import { queueSend, ttLeft, isTT, processQueue, setFinalFailHandler } from "./send.js";
 import { cardMsg, khoCon, khoAll, blList } from "./shop.js";
-import { fromPage } from "./pancake.js";
+import { fromPage, msgText } from "./pancake.js";
 
 const H48 = 48 * 3600e3;
 const tags = () => kvGet("tags", {}) || {};
@@ -60,7 +60,7 @@ function insertDraft(o) {
 }
 
 // ---- bình luận
-function onComment(pg, c, last) {
+export function onComment(pg, c, last) {
   const cid = String(c.id);
   if (db.prepare("SELECT 1 FROM drafts WHERE conv_id=? AND kind='comment' AND msg_id=? AND status IN ('send_requested','sending','sent','shadow')").get(cid, String(last.id))) return;
   const bl = blList(), n = kvGet("blRR", 0) || 0; kvSet("blRR", n + 1);
@@ -149,5 +149,23 @@ export function onNewCustomerMessage(pg, c, msgs) {
   const last = msgs[msgs.length - 1];
   if (!last || fromPage(last, pg.page_id)) return;
   if (String(c.type || "").toUpperCase() === "COMMENT") return onComment(pg, c, last);
+  try { tgHot(pg, c, msgs); } catch {}
   onInbox(pg, c, last.id);
+}
+
+// ---- 14/12 (giống Mac): báo Telegram khi khách NÓNG — đang chốt (lấy/chốt/ship/ck/sđt…) hoặc khách trả lời lại sau khi shop đã nhắn
+export const HOT_RE = /(^|[^\p{L}])(lấy|chốt|ship|gửi về|ck|chuyển khoản|stk|số tk|cọc|qua lấy|qua shop|địa chỉ|đ\/c)(?=$|[^\p{L}])|0\d{9}/iu;
+function tgHot(pg, c, msgs) {
+  const cid = String(c.id), last = msgs[msgs.length - 1], t = tags();
+  if (t.mute?.[cid]) return;
+  const sent = kvGet("tgHot", {}) || {};
+  if (sent[cid] === String(last.id)) return;
+  let i = msgs.length - 1; const run = [];
+  while (i >= 0 && !fromPage(msgs[i], pg.page_id)) run.push(msgText(msgs[i--]));
+  const hot = HOT_RE.test(run.join(" ")), back = i >= 0;
+  if (!hot && !back) return;
+  sent[cid] = String(last.id); const ks = Object.keys(sent); if (ks.length > 3000) for (const k of ks.slice(0, 1000)) delete sent[k];
+  kvSet("tgHot", sent);
+  const name = c.customers?.[0]?.name || last.from?.name || "";
+  tg(`${hot ? "🔥 ĐANG CHỐT" : "🔥 Khách trả lời lại"} · ${name} (${pg.name})\n"${String(msgText(last) || "[ảnh]").slice(0, 200)}"`);
 }

@@ -45,8 +45,19 @@ function convList(limit = 200) {
   const dr = db.prepare("SELECT conv_id, status, auto_at, hand, draft, err FROM drafts WHERE status IN ('pending','send_requested','sending','send_failed') ORDER BY at DESC").all();
   const by = {}; for (const d of dr) (by[d.conv_id] ??= []).push(d);
   const t = kvGet("tags", {}) || {};
-  return rows.map(c => ({ id: c.id, page: c.page, page_id: c.page_id, type: c.type, name: c.name, last_at: c.last_at, last_text: c.last_text, last_me: !!c.last_me,
-    last_cust_at: c.last_cust_at, drafts: by[c.id] || [], handoff: t.handoff?.[c.id] || null, quen: t.quen?.[c.id] || null, mute: t.mute?.[c.id] || null }));
+  // 14/12: thêm dữ liệu cho bộ lọc giống Mac (trả lời lại, đang chốt, mua/bán, đã bỏ qua)
+  const ids = rows.map(c => c.id), tail = {};
+  if (ids.length) for (const m of db.prepare(`SELECT conv_id, id, from_page, text, at FROM (SELECT conv_id, id, from_page, text, at, ROW_NUMBER() OVER (PARTITION BY conv_id ORDER BY at DESC) rn FROM msgs WHERE conv_id IN (${ids.map(() => "?").join(",")})) WHERE rn <= 12 ORDER BY at DESC`).all(...ids)) (tail[m.conv_id] ??= []).push(m);
+  const loaiD = {}; for (const d of db.prepare("SELECT conv_id, loai FROM drafts WHERE loai IN ('mua','ban') ORDER BY at ASC").all()) loaiD[d.conv_id] = d.loai;
+  return rows.map(c => {
+    const ms = tail[c.id] || [], run = []; let i = 0;
+    while (i < ms.length && !ms[i].from_page) run.push(ms[i++]);
+    const lastCustId = run[0]?.id || null, shopBefore = i < ms.length && run.length ? ms[i] : null;
+    return { id: c.id, page: c.page, page_id: c.page_id, type: c.type, name: c.name, last_at: c.last_at, last_text: c.last_text, last_me: !!c.last_me,
+      last_cust_at: c.last_cust_at, drafts: by[c.id] || [], handoff: t.handoff?.[c.id] || null, quen: t.quen?.[c.id] || null, mute: t.mute?.[c.id] || null,
+      run_text: run.map(m => m.text || "").reverse().join(" ").slice(-300), back_gap: shopBefore ? Math.max(0, run[run.length - 1].at - shopBefore.at) : null,
+      last_cust_id: lastCustId, done: !!lastCustId && t.done?.[c.id] === lastCustId, skip_n: t.skipN?.[c.id] || 0, loai: t.loai?.[c.id] || loaiD[c.id] || "" };
+  });
 }
 function convDetail(id) {
   const c = db.prepare("SELECT * FROM convs WHERE id=?").get(id); if (!c) return null;
@@ -65,6 +76,15 @@ function cardFor(convId, so, manual) {
   return queueSend({ page_id: c.page_id, conv_id: convId, type: c.type, name: c.name, msg_id: last?.id || "", kind: "card", card_so: String(k.so || ""), final: cardMsg(k, msgs, c.name, lan2), imgs: (k.anh || []).slice(0, 6), manual, why: manual ? "Khánh gửi thẻ máy" : "" });
 }
 
+const MAU_DEFAULT = ["Ib shop nhaa, shop gửi giá với ảnh thật liền ạ","Nhắn tin cho shop để xem giá chi tiết nha ạ","Ib shop nhó, shop tư vấn chiếc hợp nhất ạ","Inbox shop để nhận giá + video máy thật nhaa","Ib shop nha ạ, shop báo giá liền luôn",
+  "Tầm tài chính đó tớ lại k có chiếc nào ngon mà nguyên zin rùi, cậu nhích lên tầm 7tr hơn dùng seri 10 ổn hơn nhìu đó c",
+  "cậu đeo tay nam hay nữ, tầm tài chính khoảng bao nhiêu để tớ tư vấn chiếc hợp nhất nha?"];
+function mauList() {
+  const list = (kvGet("mau", null) || []).filter(Boolean); const L = list.length ? list : MAU_DEFAULT;
+  const sent = db.prepare("SELECT lower(trim(final)) f FROM drafts WHERE status='sent' AND kind='text' AND asked_at>?").all(Date.now() - 30 * 864e5).map(x => x.f);
+  const cards = {}; for (const d of db.prepare("SELECT card_so FROM drafts WHERE status='sent' AND kind='card' AND asked_at>?").all(Date.now() - 30 * 864e5)) cards[d.card_so] = (cards[d.card_so] || 0) + 1;
+  return { list: L.map((t, i) => { const k = t.trim().toLowerCase().slice(0, 40); return { t, i, u: sent.filter(x => x.includes(k)).length }; }), cards };
+}
 function addListItem(key, item) { const l = (kvGet(key, []) || []).slice(); l.unshift(item); kvSet(key, l.slice(0, 80)); }
 function nextAutoId(list) { let n = 0; for (const r of list) { const k = +String(r.id || "").replace(/\D/g, ""); if (k > n) n = k; } return "T" + (n + 1); }
 
@@ -103,7 +123,9 @@ export async function api(req, res, url) {
     return json(res, 200, { ok: true });
   }
   if (p === "/api/tag" && m === "POST") {        // {conv_id, k: 'quen'|'mute'|'handoff', v}
-    const b = await jbody(req), t = kvGet("tags", {}) || {}; t[b.k] = { ...(t[b.k] || {}) };
+    const b = await jbody(req), t = kvGet("tags", {}) || {};
+    if (!["quen", "mute", "handoff", "done", "skipN", "loai"].includes(b.k)) return json(res, 400, { error: "nhãn không hợp lệ" });
+    t[b.k] = { ...(t[b.k] || {}) };
     if (b.v == null || b.v === false) delete t[b.k][b.conv_id]; else t[b.k][b.conv_id] = b.v === true ? new Date().toISOString() : b.v;
     kvSet("tags", t); return json(res, 200, { ok: true });
   }
@@ -123,7 +145,8 @@ export async function api(req, res, url) {
     writeFileSync(join(IMG_DIR, id), buf); db.prepare("INSERT INTO imgs(id,mime,bytes,at) VALUES(?,?,?,?)").run(id, mime, buf.length, Date.now());
     return json(res, 200, { id });
   }
-  const setKeys = { "/api/set/bl": "bl", "/api/set/day": "day", "/api/set/auto": "auto", "/api/set/gia": "gia", "/api/set/kien_thuc": "kien_thuc", "/api/set/autoDiscover": "autoDiscover" };
+  if (p === "/api/mau" && m === "GET") return json(res, 200, mauList());
+  const setKeys = { "/api/set/mau": "mau", "/api/set/bl": "bl", "/api/set/day": "day", "/api/set/auto": "auto", "/api/set/gia": "gia", "/api/set/kien_thuc": "kien_thuc", "/api/set/autoDiscover": "autoDiscover" };
   if (setKeys[p] && m === "GET") return json(res, 200, { v: kvGet(setKeys[p], null) ?? (p.endsWith("/bl") ? blList() : null) });
   if (setKeys[p] && m === "POST") { const b = await jbody(req); kvSet(setKeys[p], b.v); logEvent("setting", `${setKeys[p]} cập nhật`); return json(res, 200, { ok: true }); }
   return json(res, 404, { error: "không có" });

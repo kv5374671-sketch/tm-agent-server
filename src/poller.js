@@ -2,7 +2,7 @@
 // Không có dòng code nào gửi tin cho khách trong file này.
 import { config, redact } from "./config.js";
 import { db, kvGet, kvSet, logEvent } from "./db.js";
-import { listConvs, listMsgs, fromPage, msgText, imgCount, imgUrls, vidIds, toMs, custName } from "./pancake.js";
+import { listConvs, listConvsRange, listMsgs, fromPage, msgText, imgCount, imgUrls, vidIds, toMs, custName } from "./pancake.js";
 import { onNewCustomerMessage, autoDue } from "./agent.js";
 
 const getHandled = db.prepare("SELECT handled FROM convs WHERE id=?");
@@ -43,6 +43,12 @@ export async function pollPage(pg) {
   const t0 = Date.now(), ps = (status.pages[pg.page_id] ??= { name: pg.name, ok: 0, err: 0, lastError: "", newCust: 0 });
   const initial = !kvGet("init:" + pg.page_id, false);
   const list = await listConvs(pg);
+  const fetched = await processList(pg, list, initial, ps);
+  if (initial) { kvSet("init:" + pg.page_id, true); logEvent("init", `${pg.name}: nạp ${list.length} cuộc đầu tiên`); }
+  ps.ok++; ps.lastMs = Date.now() - t0; ps.fetched = fetched;
+}
+
+async function processList(pg, list, initial, ps) {
   let fetched = 0;
   for (const c of list) {
     const key = convKey(c), old = getKey.get(String(c.id));
@@ -59,8 +65,28 @@ export async function pollPage(pg) {
       if (!initial && !fromPage(last, pg.page_id)) onNewCustomerMessage(pg, c, msgs);
     }
   }
-  if (initial) { kvSet("init:" + pg.page_id, true); logEvent("init", `${pg.name}: nạp ${list.length} cuộc đầu tiên`); }
-  ps.ok++; ps.lastMs = Date.now() - t0; ps.fetched = fetched;
+  return fetched;
+}
+
+// 14/12 (giống Mac "BÙ BL"): 30 phút một lần quét bình luận 72 giờ qua — danh sách thường chỉ thấy 60 cuộc mới nhất,
+// bình luận rơi khỏi danh sách đó (video cũ, lúc máy chủ khởi động lại) vẫn được trả lời
+let catchAt = 0;
+export async function catchUp(force = false) {
+  if (!force && Date.now() - catchAt < 30 * 60e3) return; catchAt = Date.now();
+  for (const pg of config.pages) {
+    if (!kvGet("init:" + pg.page_id, false)) continue;
+    const until = Math.floor(Date.now() / 1000), since = until - 72 * 3600, out = [], seen = new Set();
+    try {
+      for (let n = 1; n <= 8; n++) {
+        const a = await listConvsRange(pg, since, until, n); if (!a.length) break;
+        let fresh = 0; for (const c of a) if (!seen.has(c.id)) { seen.add(c.id); fresh++; if (String(c.type || "").toUpperCase() === "COMMENT") out.push(c); }
+        if (!fresh) break;
+      }
+      const ps = (status.pages[pg.page_id] ??= { name: pg.name, ok: 0, err: 0, lastError: "", newCust: 0 });
+      const n = await processList(pg, out, false, ps);
+      logEvent("catchup", `${pg.name}: quét ${out.length} bình luận 72h, đọc lại ${n}`);
+    } catch (e) { logEvent("catchup_error", `${pg.name}: ${redact(e.message)}`); }
+  }
 }
 
 let timer = null, busy = false;
@@ -78,6 +104,7 @@ export async function tick() {
     }
     status.polls++; status.lastPollAt = Date.now(); status.lastPollMs = Date.now() - t0;
     autoDue();
+    catchUp().catch(() => {});
   } finally { busy = false; }
 }
 
