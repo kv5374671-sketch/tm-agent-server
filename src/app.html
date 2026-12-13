@@ -8,6 +8,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>T&amp;M Agent</title>
 <style>
+.row{content-visibility:auto;contain-intrinsic-size:auto 68px}button,a,textarea,input{touch-action:manipulation}
 html,body{max-width:100%;overflow-x:hidden}
 :root{--bg:#f4f5f8;--card:#fff;--ink:#16202e;--mute:#6b7586;--line:#e4e7ee;--brand:#0f1b2d;--acc:#2f6bff;--ok:#0b7a4b;--bad:#c4301c;--warn:#b25e00;--me:#0f1b2d}
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{font:15px/1.45 -apple-system,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%}
@@ -129,6 +130,8 @@ $("dash").onclick = () => location.href = "/";
 // ---------- trạng thái
 let convs = [], mode = "shadow", view = "list", filter = "all", cflt = "chua", query = "", cur = null, curData = null, kho = [], att = [], aiDraft = "";
 const HOT = /(chốt|lấy|ship|cod|địa chỉ|đ\/c|sđt|số điện thoại|chuyển khoản|ck|qua shop|qua lấy|hẹn|mấy giờ|còn không|còn k|còn ko|giá bao nhiêu|bn|bao nhiêu)/i;
+// 13/12: chỉ vẽ lại khi nội dung THẬT SỰ đổi -> không giật, không reset vuốt ngang, không giải mã lại ảnh
+const setH = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; return true; } return false; };
 const needReply = c => !c.last_me && !c.mute;
 const BYE = /^\s*(ok+[ea]?|oke+|okie|okay|dạ+|vâng|ừ+|uk|ừm|ok\s*e.*cảm ơn.*|.*c[aả]m [oơ]n.*|thanks?|tks|thank you|ẹc|hihi|haha|👍|❤️|🙏|\W+)\s*[.!]*\s*$/i;
 const pin = c => needReply(c) && Date.now() - (c.last_cust_at || 0) < 3 * 3600e3 && !BYE.test(c.last_text || "");
@@ -154,17 +157,17 @@ function inFilter(c){
   return true;
 }
 function renderList(){
-  $("flt").innerHTML = FL.map(([k, l]) => { const n = k === "all" ? "" : ` ${convs.filter(c => { const f0 = filter; filter = k; const ok = inFilter(c); filter = f0; return ok; }).length}`; return `<button class="${filter === k ? "on" : ""}" data-f="${k}">${l}${n}</button>`; }).join("");
+  setH($("flt"), FL.map(([k, l]) => { const n = k === "all" ? "" : ` ${convs.filter(c => { const f0 = filter; filter = k; const ok = inFilter(c); filter = f0; return ok; }).length}`; return `<button class="${filter === k ? "on" : ""}" data-f="${k}">${l}${n}</button>`; }).join(""));
   // 12/12 Khánh: tin CHƯA TRẢ LỜI lên đầu (mới nhất trước), còn lại theo tin mới nhất
   // 13/12: chỉ GHIM lên đầu tin khách đang chờ THẬT (dưới 3 giờ, không phải câu chào/ok). Còn lại xếp theo tin mới nhất như Zalo
   const v = convs.filter(inFilter).sort((a, b) => (pin(b) - pin(a)) || ((b.last_at || 0) - (a.last_at || 0)));
-  $("list").innerHTML = v.map(c => {
+  setH($("list"), v.map(c => {
     const d = c.drafts || [], nr = needReply(c), hot = nr && HOT.test(c.last_text || "");
     const tg = [d.some(x => x.status === "send_failed") ? `<span class="tag bad">gửi lỗi</span>` : "", d.some(x => x.auto_at) ? `<span class="tag ai">🤖 sắp tự gửi</span>` : "", c.handoff ? `<span class="tag ok">đủ thông tin</span>` : "", hot ? `<span class="tag hot">🔥</span>` : "", c.quen ? `<span class="tag ok">⭐</span>` : ""].join("");
     return `<button class="row ${nr ? "unread" : ""}" data-c="${esc(c.id)}"><span class="av">${esc((c.name || "?").trim().charAt(0).toUpperCase())}</span><span class="b">
       <span class="t"><span class="nm">${esc(c.name)}</span>${tg}<span class="tm ${nr && Date.now() - c.last_cust_at > 10 * 60e3 ? "wait" : ""}">${nr ? "chờ " + ago(c.last_cust_at) : ago(c.last_at)}</span></span>
       <span class="ln">${c.last_me ? "Bạn: " : ""}${esc(c.last_text || "[ảnh / đính kèm]")}</span><span class="small"> · ${ch(c)}</span></span></button>`;
-  }).join("") || `<p class="pad small">Không có cuộc nào.</p>`;
+  }).join("") || `<p class="pad small">Không có cuộc nào.</p>`);
 }
 $("flt").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; renderList(); } };
 $("q").oninput = e => { query = e.target.value.trim().toLowerCase(); renderList(); };
@@ -192,15 +195,15 @@ async function loadConv(scroll){
   let h = "", lastDay = "";
   for (const m of curData.msgs) {
     const d = vn(m.at).toISOString().slice(0, 10); if (d !== lastDay) { lastDay = d; h += `<div class="day">${d.slice(8, 10)}/${d.slice(5, 7)}</div>`; }
-    h += `<div class="m ${m.from_page ? "me" : ""}">${(m.att || []).map(u => `<img src="${esc(u)}" loading="lazy" alt="ảnh" data-lb="1">`).join("")}${esc(m.text || (m.imgs ? "" : "[đính kèm]"))}<span class="s">${hhmm(m.at)}</span></div>`;
+    h += `<div class="m ${m.from_page ? "me" : ""}">${(m.att || []).map(u => `<img src="${esc(u)}" loading="lazy" decoding="async" alt="ảnh" data-lb="1">`).join("")}${esc(m.text || (m.imgs ? "" : "[đính kèm]"))}<span class="s">${hhmm(m.at)}</span></div>`;
   }
   const lastAt = curData.msgs.length ? curData.msgs[curData.msgs.length - 1].at : 0;
   for (const d of curData.drafts.filter(x => ["send_requested","sending","send_failed","shadow"].includes(x.status) && x.asked_at > lastAt - 60e3).reverse()) {
     const st = { send_requested: "đang chờ gửi", sending: "đang gửi…", send_failed: "lỗi: " + (d.err || ""), shadow: "TẬP DƯỢT — máy chủ định gửi, chưa gửi thật" }[d.status];
     h += `<div class="m me q ${d.status === "send_failed" ? "fail" : ""}">${(d.imgs || []).map(i => `<img src="/img/${esc(i)}" alt="ảnh">`).join("")}${esc(d.final)}<span class="s">${esc(st)}${d.auto ? " · 🤖 " + esc(d.why || "") : ""}${d.status === "send_failed" ? ` · <u data-retry="${esc(d.id)}">gửi lại</u>` : ""}</span></div>`;
   }
-  box.innerHTML = h || `<p class="small pad">Chưa có tin.</p>`;
-  if (scroll || atBottom) box.scrollTop = box.scrollHeight;
+  const changed = setH(box, h || `<p class="small pad">Chưa có tin.</p>`);
+  if (scroll || (changed && atBottom)) box.scrollTop = box.scrollHeight;
   renderSug();
 }
 $("msgs").onclick = async e => {
@@ -214,10 +217,10 @@ function renderSug(){
   const d = pendingDraft(), used = {};
   for (const x of curData?.drafts || []) if (x.card_so) used[x.card_so] = (used[x.card_so] || 0) + 1;
   const ks = kho.filter(k => k.status !== "ban" && k.gia > 0).sort((a, b) => (used[b.so] || 0) - (used[a.so] || 0));
-  $("sug").innerHTML = `<button class="sc ai" data-ai="1"><span class="ic">AI</span><span><b>AI soạn</b><span>viết nháp mới</span></span></button>`
+  setH($("sug"), `<button class="sc ai" data-ai="1"><span class="ic">AI</span><span><b>AI soạn</b><span>viết nháp mới</span></span></button>`
     + (d && d.draft ? `<button class="sc dr ${d.auto_at ? "auto" : ""}" data-use="1"><span class="ic">${d.auto_at ? "🤖" : "✎"}</span><span><b>${d.auto_at ? "Tự gửi lúc " + hhmm(d.auto_at) : d.hand ? "Nháp · cần mày" : "Nháp agent"}</b><span>${esc(d.draft)}</span></span></button>` : "")
     + (d && d.auto_at ? `<button class="sc" data-off="${esc(d.id)}"><span class="ic">✋</span><span><b>Đừng tự gửi</b><span>để t tự trả lời</span></span></button>` : "")
-    + ks.map(k => `<button class="sc" data-card="${esc(k.so || k.id)}" data-lb="${esc(k.so ? "số " + k.so : k.doi)}"><span class="ic">${k.anh?.[0] ? `<img src="/img/${esc(k.anh[0])}" alt="">` : "⌚"}</span><span><b>${k.so ? "Số " + esc(k.so) + " · " : ""}${esc(k.doi)} ${esc(k.size ? k.size + "mm" : "")}</b><span>${esc(k.mau || "")} · pin ${esc(k.pin || "?")}% · ${fmtGia(k.gia)}</span></span></button>`).join("");
+    + ks.map(k => `<button class="sc" data-card="${esc(k.so || k.id)}" data-lb="${esc(k.so ? "số " + k.so : k.doi)}"><span class="ic">${k.anh?.[0] ? `<img src="/img/${esc(k.anh[0])}" alt="" decoding="async" width="38" height="38">` : "⌚"}</span><span><b>${k.so ? "Số " + esc(k.so) + " · " : ""}${esc(k.doi)} ${esc(k.size ? k.size + "mm" : "")}</b><span>${esc(k.mau || "")} · pin ${esc(k.pin || "?")}% · ${fmtGia(k.gia)}</span></span></button>`).join(""));
   $("cnote").className = "note"; $("cnote").textContent = d?.why ? (d.hand ? "👋 " : "") + d.why : "";
 }
 $("sug").onclick = async e => {
@@ -317,7 +320,7 @@ async function boot(){
   $("appv").classList.remove("hide");
   await Promise.all([loadList(), loadKho()]);
   timers.forEach(clearInterval);
-  timers = [setInterval(() => { if (!document.hidden) loadList(); }, 6000), setInterval(() => { if (!document.hidden && cur) loadConv(); }, 3000), setInterval(loadKho, 60000)];
+  timers = [setInterval(() => { if (!document.hidden && !cur) loadList(); }, 6000), setInterval(() => { if (!document.hidden && cur) loadConv(); }, 3000), setInterval(loadKho, 60000)];
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadList(); if (cur) loadConv(); } });
 call("/api/convs?limit=1").then(boot).catch(() => {});

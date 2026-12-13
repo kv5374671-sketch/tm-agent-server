@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // API cho app điện thoại mới + cửa nhập dữ liệu từ app Mac.
 import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -69,7 +70,12 @@ function nextAutoId(list) { let n = 0; for (const r of list) { const k = +String
 
 export async function api(req, res, url) {
   const p = url.pathname, m = req.method;
-  if (p === "/api/convs") return json(res, 200, { mode: config.mode, autoSend: config.autoSend, convs: convList(Number(url.searchParams.get("limit")) || 200) });
+  if (p === "/api/convs") {        // 13/12: có ETag -> danh sách không đổi thì trả 304, điện thoại khỏi tải lại
+    const body = JSON.stringify({ mode: config.mode, autoSend: config.autoSend, convs: convList(Number(url.searchParams.get("limit")) || 200) });
+    const tag = 'W/"' + createHash("sha1").update(body).digest("base64").slice(0, 20) + '"';
+    if (req.headers["if-none-match"] === tag) { res.writeHead(304, { etag: tag, "cache-control": "private, no-cache" }); return res.end(); }
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8", etag: tag, "cache-control": "private, no-cache" }); return res.end(body);
+  }
   if (p.startsWith("/api/conv/")) { const d = convDetail(decodeURIComponent(p.slice(10))); return d ? json(res, 200, d) : json(res, 404, { error: "không có" }); }
   if (p === "/api/send" && m === "POST") {
     const b = await jbody(req), t = String(b.text || "").trim(), c = db.prepare("SELECT * FROM convs WHERE id=?").get(b.conv_id);
