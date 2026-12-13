@@ -8,6 +8,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>T&amp;M Agent</title>
 <style>
+html,body{max-width:100%;overflow-x:hidden}
 :root{--bg:#f4f5f8;--card:#fff;--ink:#16202e;--mute:#6b7586;--line:#e4e7ee;--brand:#0f1b2d;--acc:#2f6bff;--ok:#0b7a4b;--bad:#c4301c;--warn:#b25e00;--me:#0f1b2d}
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{font:15px/1.45 -apple-system,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%}
 button{font:inherit;cursor:pointer}input,textarea,select{font:inherit;color:inherit}
@@ -129,6 +130,8 @@ $("dash").onclick = () => location.href = "/";
 let convs = [], mode = "shadow", view = "list", filter = "all", cflt = "chua", query = "", cur = null, curData = null, kho = [], att = [], aiDraft = "";
 const HOT = /(chốt|lấy|ship|cod|địa chỉ|đ\/c|sđt|số điện thoại|chuyển khoản|ck|qua shop|qua lấy|hẹn|mấy giờ|còn không|còn k|còn ko|giá bao nhiêu|bn|bao nhiêu)/i;
 const needReply = c => !c.last_me && !c.mute;
+const BYE = /^\s*(ok+[ea]?|oke+|okie|okay|dạ+|vâng|ừ+|uk|ừm|ok\s*e.*cảm ơn.*|.*c[aả]m [oơ]n.*|thanks?|tks|thank you|ẹc|hihi|haha|👍|❤️|🙏|\W*)\s*[.!]*\s*$/i;
+const pin = c => needReply(c) && Date.now() - (c.last_cust_at || 0) < 3 * 3600e3 && !BYE.test(c.last_text || "");
 const isCmt = c => c.type === "COMMENT";
 const ch = c => String(c.page_id).startsWith("ttm_") ? "TikTok" : String(c.page_id).startsWith("pzl_") ? "Zalo" : "FB";
 
@@ -153,13 +156,14 @@ function inFilter(c){
 function renderList(){
   $("flt").innerHTML = FL.map(([k, l]) => { const n = k === "all" ? "" : ` ${convs.filter(c => { const f0 = filter; filter = k; const ok = inFilter(c); filter = f0; return ok; }).length}`; return `<button class="${filter === k ? "on" : ""}" data-f="${k}">${l}${n}</button>`; }).join("");
   // 12/12 Khánh: tin CHƯA TRẢ LỜI lên đầu (mới nhất trước), còn lại theo tin mới nhất
-  const v = convs.filter(inFilter).sort((a, b) => (needReply(b) - needReply(a)) || ((b.last_at || 0) - (a.last_at || 0)));
+  // 13/12: chỉ GHIM lên đầu tin khách đang chờ THẬT (dưới 3 giờ, không phải câu chào/ok). Còn lại xếp theo tin mới nhất như Zalo
+  const v = convs.filter(inFilter).sort((a, b) => (pin(b) - pin(a)) || ((b.last_at || 0) - (a.last_at || 0)));
   $("list").innerHTML = v.map(c => {
     const d = c.drafts || [], nr = needReply(c), hot = nr && HOT.test(c.last_text || "");
     const tg = [d.some(x => x.status === "send_failed") ? `<span class="tag bad">gửi lỗi</span>` : "", d.some(x => x.auto_at) ? `<span class="tag ai">🤖 sắp tự gửi</span>` : "", c.handoff ? `<span class="tag ok">đủ thông tin</span>` : "", hot ? `<span class="tag hot">🔥</span>` : "", c.quen ? `<span class="tag ok">⭐</span>` : ""].join("");
     return `<button class="row ${nr ? "unread" : ""}" data-c="${esc(c.id)}"><span class="av">${esc((c.name || "?").trim().charAt(0).toUpperCase())}</span><span class="b">
       <span class="t"><span class="nm">${esc(c.name)}</span>${tg}<span class="tm ${nr && Date.now() - c.last_cust_at > 10 * 60e3 ? "wait" : ""}">${nr ? "chờ " + ago(c.last_cust_at) : ago(c.last_at)}</span></span>
-      <span class="ln">${c.last_me ? "Bạn: " : ""}${esc(c.last_text || "[ảnh / đính kèm]")}</span><span class="small">${ch(c)}</span></span></button>`;
+      <span class="ln">${c.last_me ? "Bạn: " : ""}${esc(c.last_text || "[ảnh / đính kèm]")}</span><span class="small"> · ${ch(c)}</span></span></button>`;
   }).join("") || `<p class="pad small">Không có cuộc nào.</p>`;
 }
 $("flt").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; renderList(); } };
