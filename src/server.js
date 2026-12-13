@@ -8,7 +8,7 @@ import { api, authed, login, serveImg, importData } from "./api.js";
 import { processQueue, recoverOnBoot } from "./send.js";
 import { readFileSync } from "node:fs";
 
-const BUILD = "s2-1112c";
+const BUILD = "s2-1312a";
 const APP_HTML = () => readFileSync(new URL("./app.html", import.meta.url));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const vnDay = ms => new Date(ms + config.tz * 60e3).toISOString().slice(0, 10);
@@ -61,7 +61,8 @@ export function stats() {
   const day = vnDay(now), us = kvGet("usage:" + day, { n: 0, in: 0, cw: 0, cr: 0, out: 0 });
   // giá Sonnet 5.5 (USD / 1 triệu token): vào 2, ghi cache 2.5, đọc cache 0.1, ra 10
   const aiToday = { n: us.n, usd: (us.in * 2 + us.cw * 2.5 + us.cr * 0.1 + us.out * 10) / 1e6 };
-  const recentAuto = db.prepare("SELECT * FROM drafts WHERE auto=1 AND status IN ('shadow','sent','send_failed') ORDER BY asked_at DESC LIMIT 30").all();
+  // 13/12: chạy thật thì chỉ hiện tin ĐÃ GỬI THẬT (bỏ các dòng tập dượt cũ cho khỏi nhầm)
+  const recentAuto = db.prepare(`SELECT * FROM drafts WHERE auto=1 AND status IN (${config.mode === "live" ? "'sent','send_failed'" : "'shadow','sent','send_failed'"}) ORDER BY asked_at DESC LIMIT 30`).all();
   return { build: BUILD, now, convs, msgs, aiToday, recentAuto, detectMedian: median(detect), detectN: detect.length, days: list, hooks, poll: status, audit: auditState };
 }
 
