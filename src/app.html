@@ -136,7 +136,7 @@ const isCmt = c => c.type === "COMMENT";
 const ch = c => String(c.page_id).startsWith("ttm_") ? "TikTok" : String(c.page_id).startsWith("pzl_") ? "Zalo" : "FB";
 
 async function loadList(){
-  try { const j = await call("/api/convs?limit=250"); convs = j.convs; mode = j.mode; renderMode(); if (view === "list") renderList(); if (view === "cmt") renderCmt(); } catch {}
+  try { const j = await call("/api/convs?limit=250"); convs = j.convs; mode = j.mode; autoSendOn = !!j.autoSend; renderMode(); if (view === "list") renderList(); if (view === "cmt") renderCmt(); } catch {}
 }
 function renderMode(){ const e = $("mode"); e.textContent = mode === "live" ? "Gửi thật" : "Tập dượt"; e.className = "mode" + (mode === "live" ? " live" : ""); }
 
@@ -217,7 +217,7 @@ function renderSug(){
   $("sug").innerHTML = `<button class="sc ai" data-ai="1"><span class="ic">AI</span><span><b>AI soạn</b><span>viết nháp mới</span></span></button>`
     + (d && d.draft ? `<button class="sc dr ${d.auto_at ? "auto" : ""}" data-use="1"><span class="ic">${d.auto_at ? "🤖" : "✎"}</span><span><b>${d.auto_at ? "Tự gửi lúc " + hhmm(d.auto_at) : d.hand ? "Nháp · cần mày" : "Nháp agent"}</b><span>${esc(d.draft)}</span></span></button>` : "")
     + (d && d.auto_at ? `<button class="sc" data-off="${esc(d.id)}"><span class="ic">✋</span><span><b>Đừng tự gửi</b><span>để t tự trả lời</span></span></button>` : "")
-    + ks.map(k => `<button class="sc" data-card="${esc(k.so)}"><span class="ic">${k.anh?.[0] ? `<img src="/img/${esc(k.anh[0])}" alt="">` : "⌚"}</span><span><b>Số ${esc(k.so)} · ${esc(k.doi)} ${esc(k.size ? k.size + "mm" : "")}</b><span>${esc(k.mau || "")} · pin ${esc(k.pin || "?")}% · ${fmtGia(k.gia)}</span></span></button>`).join("");
+    + ks.map(k => `<button class="sc" data-card="${esc(k.so || k.id)}" data-lb="${esc(k.so ? "số " + k.so : k.doi)}"><span class="ic">${k.anh?.[0] ? `<img src="/img/${esc(k.anh[0])}" alt="">` : "⌚"}</span><span><b>${k.so ? "Số " + esc(k.so) + " · " : ""}${esc(k.doi)} ${esc(k.size ? k.size + "mm" : "")}</b><span>${esc(k.mau || "")} · pin ${esc(k.pin || "?")}% · ${fmtGia(k.gia)}</span></span></button>`).join("");
   $("cnote").className = "note"; $("cnote").textContent = d?.why ? (d.hand ? "👋 " : "") + d.why : "";
 }
 $("sug").onclick = async e => {
@@ -225,7 +225,7 @@ $("sug").onclick = async e => {
   if (b.dataset.ai) { b.querySelector("b").textContent = "Đang soạn…"; try { const o = await post("/api/ai", { conv_id: cur }); aiDraft = o.tra_loi || ""; $("txt").value = aiDraft; grow(); $("cnote").textContent = (o.chuyen_khanh ? "👋 AI khuyên chuyển mày: " : "AI: ") + (o.ly_do || ""); } catch(err){ toast(err.message); } b.querySelector("b").textContent = "AI soạn"; return; }
   if (b.dataset.use) { const d = pendingDraft(); aiDraft = d.draft; $("txt").value = d.draft; grow(); $("txt").focus(); return; }
   if (b.dataset.off) { await post(`/api/draft/${b.dataset.off}/off`); loadConv(); return; }
-  if (b.dataset.card) { try { await post("/api/card", { conv_id: cur, so: b.dataset.card }); toast("Đã xếp gửi thẻ máy số " + b.dataset.card); loadConv(true); } catch(err){ toast(err.message); } }
+  if (b.dataset.card) { try { await post("/api/card", { conv_id: cur, so: b.dataset.card }); toast("Đang gửi thẻ máy " + (b.dataset.lb || b.dataset.card)); loadConv(true); } catch(err){ toast(err.message); } }
 };
 const grow = () => { const t = $("txt"); t.style.height = "auto"; t.style.height = Math.min(140, t.scrollHeight) + "px"; };
 $("txt").oninput = grow;
@@ -286,18 +286,19 @@ function editKho(k){
   if (k.id) $("kDel").onclick = async () => { await call("/api/kho/" + encodeURIComponent(k.id), { method: "DELETE" }); $("sheet").classList.add("hide"); loadKho(); };
 }
 
+let autoSendOn = false;
 // ---------- cài đặt
 async function renderSet(){
   const [bl, day, auto, disc] = await Promise.all(["bl","day","auto","autoDiscover"].map(k => call("/api/set/" + k).then(j => j.v).catch(() => null)));
   $("v-set").innerHTML = `
   <div class="box"><h3>🤖 Agent tự hỏi nhu cầu</h3><p class="small">Thẻ máy, hỏi tay nam/nữ, tầm tài chính, thông tin máy khách bán → agent tự gửi ngay. Đủ thông tin thì báo Telegram để mày vào chốt.</p>
-    <label><input type="checkbox" id="sDisc" ${disc === false ? "" : "checked"}> Bật</label></div>
+    ${autoSendOn ? `<label><input type="checkbox" id="sDisc" ${disc === false ? "" : "checked"}> Bật</label>` : `<p class="note"><b>Đang TẮT toàn bộ tự gửi</b> (máy chủ chưa bật AUTO_SEND). Agent chỉ soạn nháp, mày bấm gửi. Trả lời bình luận bằng câu mẫu vẫn chạy.</p>`}</div>
   <div class="box"><h3>🗨️ Câu trả lời bình luận</h3><p class="small">Xoay vòng, không xưng hô để hợp mọi khách.</p><div class="list" id="sBl">${(bl || []).map(t => `<div class="it"><textarea>${esc(t)}</textarea></div>`).join("")}</div><button class="btn g" id="sBlAdd">+ Thêm câu</button> <button class="btn" id="sBlSave">Lưu</button></div>
   <div class="box"><h3>🤖 Tình huống tự gửi (sau 5 phút nếu mày chưa trả lời)</h3><div class="list" id="sAuto">${(auto || []).map(r => `<div class="it" data-id="${esc(r.id)}"><label class="small"><input type="checkbox" class="aOn" ${r.on === false ? "" : "checked"}> ${esc(r.id)}${r.n ? " · đã tự gửi " + r.n + " lần" : ""}</label><textarea class="aKhi" placeholder="KHI…">${esc(r.khi)}</textarea><textarea class="aMau" placeholder="Câu mẫu">${esc(r.mau || "")}</textarea></div>`).join("") || `<p class="small">Chưa có. Trong chat gõ <b>tự gửi: …</b> để thêm.</p>`}</div><button class="btn" id="sAutoSave">Lưu</button></div>
   <div class="box"><h3>🎓 Bài mày dạy agent</h3><div class="list" id="sDay">${(day || []).map(t => `<div class="it"><textarea>${esc(t)}</textarea></div>`).join("") || `<p class="small">Chưa có. Trong chat gõ <b>dạy: …</b> để thêm.</p>`}</div><button class="btn" id="sDaySave">Lưu</button></div>
   <div class="box"><h3>📊 Số liệu</h3><p class="small">Khách chờ bao lâu, tin bỏ quá 30 phút, đối soát bình luận, chi phí AI.</p><a class="btn g" href="/" style="display:inline-block;text-decoration:none">Mở trang số liệu</a></div>`;
   const vals = id => [...$(id).querySelectorAll("textarea")].map(t => t.value.trim()).filter(Boolean);
-  $("sDisc").onchange = e => post("/api/set/autoDiscover", { v: e.target.checked }).then(() => toast("Đã lưu"));
+  if ($("sDisc")) $("sDisc").onchange = e => post("/api/set/autoDiscover", { v: e.target.checked }).then(() => toast("Đã lưu"));
   $("sBlAdd").onclick = () => $("sBl").insertAdjacentHTML("beforeend", `<div class="it"><textarea></textarea></div>`);
   $("sBlSave").onclick = () => post("/api/set/bl", { v: vals("sBl") }).then(() => toast("Đã lưu câu bình luận"));
   $("sDaySave").onclick = () => post("/api/set/day", { v: vals("sDay") }).then(() => toast("Đã lưu bài dạy"));

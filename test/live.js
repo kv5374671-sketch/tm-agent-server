@@ -84,13 +84,18 @@ assert.equal(posts.at(-1).message, "Chiếc S10 nữ 8tr5 c nhé");
 assert.equal((await fetch(H + "/import/data", { method: "POST", body: "{}" })).status, 403);
 await fetch(H + "/import/img?id=A1", { method: "POST", headers: { "x-sync-key": "sk", "content-type": "image/jpeg" }, body: Buffer.alloc(1000, 1) });
 await fetch(H + "/import/img?id=A2", { method: "POST", headers: { "x-sync-key": "sk", "content-type": "image/jpeg" }, body: Buffer.alloc(1000, 2) });
-r = await fetch(H + "/import/data", { method: "POST", headers: { "x-sync-key": "sk" }, body: JSON.stringify({ kho: [{ id: "k1", so: "12", doi: "Series 10", size: "42", mau: "nhôm hồng", pin: "100", bh: "", gia: 8500000, status: "con", anh: ["A1", "A2"], vids: ["7716123681663061268"] }], bl: ["Ib shop nha ạ"], kien_thuc: "LUẬT THỬ" }) });
+r = await fetch(H + "/import/data", { method: "POST", headers: { "x-sync-key": "sk" }, body: JSON.stringify({ kho: [{ id: "k1", so: "12", doi: "Series 10", size: "42", mau: "nhôm hồng", pin: "100", bh: "", gia: 8500000, status: "con", anh: ["A1", "A2"], vids: ["7716123681663061268"] }, { id: "k2", so: "", doi: "Ultra 2", size: "49", mau: "titan đen", pin: "100", bh: "", gia: 15500000, status: "con", anh: ["A1"] }], bl: ["Ib shop nha ạ"], kien_thuc: "LUẬT THỬ" }) });
 assert.ok((await r.json()).ok);
 const z = conv(ZPID, "z1", "INBOX", "Ba Khang"); say(z, "u9", "a xem máy nào", 60e3); await tick(); await settle();
 r = await fetch(H + "/api/card", { method: "POST", headers: auth, body: JSON.stringify({ conv_id: "z1", so: "12" }) }); await settle();
 const zp = posts.filter(p => p.conv === "z1");
 assert.ok(zp.some(p => /8tr5/.test(p.message || "") && /anh/.test(p.message)), "thẻ máy xưng anh khi khách tự xưng a");
 assert.equal(zp.filter(p => p.content_ids).length, 2, "gửi đủ 2 ảnh");
+// 13/12: máy CHƯA có "Số" vẫn phải gửi được thẻ (app gửi id máy)
+const nz = posts.length;
+r = await fetch(H + "/api/card", { method: "POST", headers: auth, body: JSON.stringify({ conv_id: "z1", so: "k2" }) }); assert.equal(r.status, 200, "thẻ máy không Số: " + (await r.clone().text())); await settle();
+assert.ok(posts.slice(nz).some(p => /15tr5/.test(p.message || "")), "gửi chữ thẻ Ultra 2");
+assert.ok(posts.slice(nz).some(p => p.content_ids), "gửi ảnh thẻ Ultra 2");
 
 // 7) TikTok: không vượt 10 tin khi khách chưa trả lời
 const t = conv(PID, "t1", "INBOX", "Tiktoker"); say(t, "u8", "hi", 60e3); await tick(); await settle();
