@@ -130,7 +130,7 @@ $("dash").onclick = () => location.href = "/";
 let convs = [], mode = "shadow", view = "list", filter = "all", cflt = "chua", query = "", cur = null, curData = null, kho = [], att = [], aiDraft = "";
 const HOT = /(chốt|lấy|ship|cod|địa chỉ|đ\/c|sđt|số điện thoại|chuyển khoản|ck|qua shop|qua lấy|hẹn|mấy giờ|còn không|còn k|còn ko|giá bao nhiêu|bn|bao nhiêu)/i;
 const needReply = c => !c.last_me && !c.mute;
-const BYE = /^\s*(ok+[ea]?|oke+|okie|okay|dạ+|vâng|ừ+|uk|ừm|ok\s*e.*cảm ơn.*|.*c[aả]m [oơ]n.*|thanks?|tks|thank you|ẹc|hihi|haha|👍|❤️|🙏|\W*)\s*[.!]*\s*$/i;
+const BYE = /^\s*(ok+[ea]?|oke+|okie|okay|dạ+|vâng|ừ+|uk|ừm|ok\s*e.*cảm ơn.*|.*c[aả]m [oơ]n.*|thanks?|tks|thank you|ẹc|hihi|haha|👍|❤️|🙏|\W+)\s*[.!]*\s*$/i;
 const pin = c => needReply(c) && Date.now() - (c.last_cust_at || 0) < 3 * 3600e3 && !BYE.test(c.last_text || "");
 const isCmt = c => c.type === "COMMENT";
 const ch = c => String(c.page_id).startsWith("ttm_") ? "TikTok" : String(c.page_id).startsWith("pzl_") ? "Zalo" : "FB";
