@@ -176,9 +176,14 @@ export async function importData(req, res, url) {
   if (url.pathname === "/import/data" && req.method === "POST") {
     const b = JSON.parse((await readBody(req, 8e6)).toString());
     const done = [];
-    for (const k of ["kien_thuc", "bl", "day", "auto", "gia", "tags"]) if (b[k] != null) { kvSet(k, b[k]); done.push(k); }
+    // 14/12: máy chủ đã làm chính -> dữ liệu từ Mac chỉ ĐƯỢC THÊM, không ghi đè thứ Khánh đã sửa trên máy chủ
+    const live = config.mode === "live", has = k => { const v = kvGet(k, null); return v != null && !(Array.isArray(v) && !v.length) && v !== ""; };
+    for (const k of ["kien_thuc", "bl", "auto", "gia"]) if (b[k] != null) { if (!live || !has(k)) { kvSet(k, b[k]); done.push(k); } else done.push(k + "(giữ bản máy chủ)"); }
+    if (Array.isArray(b.day)) { const cur = kvGet("day", []) || [], add = b.day.filter(x => x && !cur.includes(x)); kvSet("day", [...cur, ...add]); done.push(`day(+${add.length})`); }
+    if (b.tags && typeof b.tags === "object") { const cur = kvGet("tags", {}) || {}; for (const [k, m] of Object.entries(b.tags)) if (m && typeof m === "object") cur[k] = { ...m, ...(cur[k] || {}) }; kvSet("tags", cur); done.push("tags(gộp)"); }
     if (Array.isArray(b.hist)) { kvSet("hist", b.hist.slice(0, 200)); done.push(`hist(${b.hist.length})`); }
     if (b.hoc?.at) { const cur = kvGet("hoc", null); if (!cur || String(cur.at) < String(b.hoc.at)) { kvSet("hoc", b.hoc); done.push("hoc"); } }
+    if (Array.isArray(b.kho) && live && db.prepare("SELECT COUNT(*) n FROM kho").get().n) { done.push("kho(giữ bản máy chủ)"); b.kho = null; }
     if (Array.isArray(b.kho)) {
       const up = db.prepare(`INSERT INTO kho(id,so,doi,size,mau,pin,bh,gia,status,anh,vids,vlink,at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET so=excluded.so,doi=excluded.doi,size=excluded.size,mau=excluded.mau,pin=excluded.pin,bh=excluded.bh,gia=excluded.gia,status=excluded.status,anh=excluded.anh,vids=excluded.vids,vlink=excluded.vlink`);
