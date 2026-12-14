@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { runHoc, hocApprove, hocBusy } from "./hoc.js";
 // API cho app điện thoại mới + cửa nhập dữ liệu từ app Mac.
 import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -146,7 +147,10 @@ export async function api(req, res, url) {
     return json(res, 200, { id });
   }
   if (p === "/api/mau" && m === "GET") return json(res, 200, mauList());
-  const setKeys = { "/api/set/mau": "mau", "/api/set/bl": "bl", "/api/set/day": "day", "/api/set/auto": "auto", "/api/set/gia": "gia", "/api/set/kien_thuc": "kien_thuc", "/api/set/autoDiscover": "autoDiscover" };
+  if (p === "/api/hoc" && m === "GET") return json(res, 200, { hoc: kvGet("hoc", null), busy: hocBusy() });
+  if (p === "/api/hoc/run" && m === "POST") { runHoc().catch(() => {}); return json(res, 200, { ok: true, started: true }); }
+  if (p === "/api/hoc/ap" && m === "POST") { const b = await jbody(req); return json(res, 200, hocApprove(Number(b.i), !!b.yes)); }
+  const setKeys = { "/api/set/hist": "hist", "/api/set/hoc": "hoc", "/api/set/mau": "mau", "/api/set/bl": "bl", "/api/set/day": "day", "/api/set/auto": "auto", "/api/set/gia": "gia", "/api/set/kien_thuc": "kien_thuc", "/api/set/autoDiscover": "autoDiscover" };
   if (setKeys[p] && m === "GET") return json(res, 200, { v: kvGet(setKeys[p], null) ?? (p.endsWith("/bl") ? blList() : null) });
   if (setKeys[p] && m === "POST") { const b = await jbody(req); kvSet(setKeys[p], b.v); logEvent("setting", `${setKeys[p]} cập nhật`); return json(res, 200, { ok: true }); }
   return json(res, 404, { error: "không có" });

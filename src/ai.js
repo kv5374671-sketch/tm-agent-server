@@ -12,10 +12,15 @@ function styleExamples() {
   const lines = [];
   const day = (kvGet("day", []) || []).filter(Boolean);
   if (day.length) lines.push(`# KHÁNH DẠY TRỰC TIẾP — LÀM ĐÚNG NHƯ VẬY (mới nhất ở trên)\n` + day.slice(0, 40).map(x => "- " + x).join("\n"));
-  const fix = db.prepare(`SELECT ai_draft, final FROM drafts WHERE status IN ('sent','shadow') AND ai_draft<>'' AND final<>ai_draft ORDER BY asked_at DESC LIMIT 10`).all();
-  if (fix.length) lines.push(`# NHỮNG LẦN AI SOẠN BỊ KHÁNH SỬA (mới nhất trước) — tìm ra Khánh đổi gì và làm như Khánh ngay từ đầu\n` + fix.map(d => `AI viết: ${d.ai_draft}\nKhánh sửa thành: ${d.final}`).join("\n---\n"));
-  const mine = db.prepare(`SELECT final FROM drafts WHERE status='sent' AND manual=1 AND kind='text' AND final<>'' ORDER BY asked_at DESC LIMIT 12`).all();
-  if (mine.length) lines.push(`# CÁCH KHÁNH TỰ NHẮN GẦN ĐÂY (tin thật) — bắt chước giọng, độ dài, xưng hô\n` + mine.map(d => "- " + d.final).join("\n"));
+  // 14/12: gộp lịch sử chuyển từ Mac (kv "hist": những lần Khánh sửa nháp AI + tin Khánh tự gõ) với dữ liệu của máy chủ, mới nhất trước
+  const hist = (kvGet("hist", []) || []).filter(Boolean);
+  const custBefore = (cid, at) => db.prepare("SELECT text FROM msgs WHERE conv_id=? AND from_page=0 AND at<=? AND text<>'' ORDER BY at DESC LIMIT 1").get(cid, at)?.text || "";
+  const fix = [...db.prepare(`SELECT conv_id, asked_at at, ai_draft, final FROM drafts WHERE status IN ('sent','shadow') AND ai_draft<>'' AND final<>ai_draft ORDER BY asked_at DESC LIMIT 10`).all().map(d => ({ ...d, k: custBefore(d.conv_id, d.at) })),
+    ...hist.filter(h => h.ai && h.f && h.ai.trim() !== h.f.trim()).map(h => ({ at: h.at, ai_draft: h.ai, final: h.f, k: h.k }))].sort((a, b) => b.at - a.at).slice(0, 10);
+  if (fix.length) lines.push(`# NHỮNG LẦN AI SOẠN BỊ KHÁNH SỬA (mới nhất trước) — tìm ra Khánh đổi gì và làm như Khánh ngay từ đầu\n` + fix.map(d => `${d.k ? `Khách: ${d.k}\n` : ""}AI viết: ${d.ai_draft}\nKhánh sửa thành: ${d.final}`).join("\n---\n"));
+  const mine = [...db.prepare(`SELECT conv_id, asked_at at, final FROM drafts WHERE status='sent' AND manual=1 AND kind='text' AND final<>'' ORDER BY asked_at DESC LIMIT 12`).all().map(d => ({ ...d, k: custBefore(d.conv_id, d.at) })),
+    ...hist.filter(h => h.m && h.f).map(h => ({ at: h.at, final: h.f, k: h.k }))].sort((a, b) => b.at - a.at).slice(0, 12);
+  if (mine.length) lines.push(`# CÁCH KHÁNH TỰ NHẮN GẦN ĐÂY (tin thật) — bắt chước giọng, độ dài, xưng hô\n` + mine.map(d => (d.k ? `Khách: ${d.k}\n` : "") + "Khánh gửi: " + d.final).join("\n---\n"));
   const a = autoOn();
   if (a.length) lines.push(`# TÌNH HUỐNG KHÁNH CHO TỰ GỬI (Khánh chưa trả lời sau ${config.autoWaitMin} phút thì câu của mày được gửi thẳng). Khớp tình huống nào thì làm ĐÚNG như câu mẫu (đổi xưng hô theo khách), ghi mã vào tu_gui.\n`
     + a.map(r => `- ${r.id}: KHI ${r.khi}${r.mau ? `\n  Câu mẫu của Khánh: ${r.mau}` : ""}`).join("\n"));

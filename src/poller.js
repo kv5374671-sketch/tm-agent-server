@@ -4,6 +4,7 @@ import { config, redact } from "./config.js";
 import { db, kvGet, kvSet, logEvent } from "./db.js";
 import { listConvs, listConvsRange, listMsgs, fromPage, msgText, imgCount, imgUrls, vidIds, toMs, custName } from "./pancake.js";
 import { onNewCustomerMessage, autoDue } from "./agent.js";
+import { hocDue } from "./hoc.js";
 
 const getHandled = db.prepare("SELECT handled FROM convs WHERE id=?");
 const setHandled = db.prepare("UPDATE convs SET handled=? WHERE id=?");
@@ -105,6 +106,7 @@ export async function tick() {
     status.polls++; status.lastPollAt = Date.now(); status.lastPollMs = Date.now() - t0;
     autoDue();
     catchUp().catch(() => {});
+    hocDue();
   } finally { busy = false; }
 }
 

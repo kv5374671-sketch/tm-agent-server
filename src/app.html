@@ -356,10 +356,12 @@ async function renderSet(){
     <button class="btn g" id="sGiaAdd">+ Thêm dòng</button> <button class="btn" id="sGiaSave">Lưu bảng giá</button></div>
   <div class="box"><h3>🗨️ Câu trả lời bình luận</h3><p class="small">Xoay vòng, không xưng hô để hợp mọi khách.</p><div class="list" id="sBl">${(bl || []).map(t => `<div class="it"><textarea>${esc(t)}</textarea></div>`).join("")}</div><button class="btn g" id="sBlAdd">+ Thêm câu</button> <button class="btn" id="sBlSave">Lưu</button></div>
   <div class="box"><h3>🤖 Tình huống tự gửi (sau 5 phút nếu mày chưa trả lời)</h3><div class="list" id="sAuto">${(auto || []).map(r => `<div class="it" data-id="${esc(r.id)}"><label class="small"><input type="checkbox" class="aOn" ${r.on === false ? "" : "checked"}> ${esc(r.id)}${r.n ? " · đã tự gửi " + r.n + " lần" : ""}</label><textarea class="aKhi" placeholder="KHI…">${esc(r.khi)}</textarea><textarea class="aMau" placeholder="Câu mẫu">${esc(r.mau || "")}</textarea></div>`).join("") || `<p class="small">Chưa có. Trong chat gõ <b>tự gửi: …</b> để thêm.</p>`}</div><button class="btn" id="sAutoSave">Lưu</button></div>
+  <div class="box" id="sHoc"><h3>🧠 Học từ tin thật</h3><p class="small">Đang tải…</p></div>
   <div class="box"><h3>🎓 Bài mày dạy agent</h3><div class="list" id="sDay">${(day || []).map(t => `<div class="it"><textarea>${esc(t)}</textarea></div>`).join("") || `<p class="small">Chưa có. Trong chat gõ <b>dạy: …</b> để thêm.</p>`}</div><button class="btn" id="sDaySave">Lưu</button></div>
   <div class="box"><h3>📊 Số liệu</h3><p class="small">Khách chờ bao lâu, tin bỏ quá 30 phút, đối soát bình luận, chi phí AI.</p><a class="btn g" href="/" style="display:inline-block;text-decoration:none">Mở trang số liệu</a></div>`;
   const vals = id => [...$(id).querySelectorAll("textarea")].map(t => t.value.trim()).filter(Boolean);
   if ($("sDisc")) $("sDisc").onchange = e => post("/api/set/autoDiscover", { v: e.target.checked }).then(() => toast("Đã lưu"));
+  renderHoc();
   $("sMau").onclick = async () => { await loadMau(true); openMau(); };
   $("sGiaAdd").onclick = () => $("sGia").insertAdjacentHTML("beforeend", `<tr><td><input class="f gm" placeholder="vd Series 10"></td><td><input class="f gt" placeholder="7tr"></td><td><input class="f gd" placeholder="8tr5"></td></tr>`);
   $("sGiaSave").onclick = () => { const v = [...$("sGia").querySelectorAll("tr")].filter(tr => tr.querySelector(".gm")).map(tr => ({ m: tr.querySelector(".gm").value.trim(), tu: tr.querySelector(".gt").value.trim(), den: tr.querySelector(".gd").value.trim() })).filter(x => x.m && (x.tu || x.den)); post("/api/set/gia", { v }).then(() => toast("Đã lưu bảng giá")); };
@@ -368,6 +370,24 @@ async function renderSet(){
   $("sDaySave").onclick = () => post("/api/set/day", { v: vals("sDay") }).then(() => toast("Đã lưu bài dạy"));
   $("sAutoSave").onclick = () => { const old = auto || []; const v = [...$("sAuto").querySelectorAll(".it")].map(el => ({ ...(old.find(r => r.id === el.dataset.id) || {}), id: el.dataset.id, khi: el.querySelector(".aKhi").value.trim(), mau: el.querySelector(".aMau").value.trim(), on: el.querySelector(".aOn").checked })).filter(r => r.khi); post("/api/set/auto", { v }).then(() => toast("Đã lưu tình huống")); };
 }
+
+// ---------- học từ tin thật (giống Mac): tối 22h tự phân tích, mày duyệt luật nào thì agent dùng luật đó
+async function renderHoc(){
+  const el = $("sHoc"); if (!el) return;
+  let j; try { j = await call("/api/hoc"); } catch { return; }
+  const h = j.hoc, L = (t, a) => a?.length ? `<p class="small"><b>${t}</b></p><ul class="small">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  el.innerHTML = `<h3>🧠 Học từ tin thật</h3><p class="small">Mỗi tối 22h agent đọc lại các cuộc chat 36 giờ qua, so cuộc chốt được với cuộc khách im lặng, rồi đề xuất luật mới. <b>Mày duyệt luật nào thì agent mới dùng luật đó.</b></p>
+    ${h ? `<p class="small">Lần gần nhất: ${new Date(h.at).toLocaleString("vi-VN")} · ${h.n || 0} cuộc</p>${h.tom_tat ? `<p>${esc(h.tom_tat)}</p>` : ""}
+      ${(h.luat_moi || []).map((l, i) => { const st = h.ap?.[i]; return `<div class="it"><p><b>Luật ${i + 1}:</b> ${esc(l.luat || l)}</p>${l.vi_sao ? `<p class="small">Vì sao: ${esc(l.vi_sao)}</p>` : ""}
+        ${st === "ok" ? `<span class="tag ok">✓ Đã duyệt, agent đang dùng</span>` : st === "bo" ? `<span class="tag">Đã bỏ</span>` : `<button class="btn" data-hap="${i}">Duyệt</button> <button class="btn g" data-hbo="${i}">Bỏ</button>`}</div>`; }).join("")}
+      ${L("Điểm mạnh", h.diem_manh)}${L("Điểm yếu", h.diem_yeu)}${L("Gợi ý", h.goi_y)}` : `<p class="small">Chưa có lần phân tích nào.</p>`}
+    <button class="btn g" id="hocRun" ${j.busy ? "disabled" : ""}>${j.busy ? "Đang phân tích…" : "Phân tích ngay"}</button>`;
+}
+document.addEventListener("click", async e => {
+  const a = e.target.closest("[data-hap],[data-hbo]");
+  if (a) { const yes = a.dataset.hap != null; const r = await post("/api/hoc/ap", { i: Number(yes ? a.dataset.hap : a.dataset.hbo), yes }); toast(r.ok ? (yes ? "Đã thêm luật vào kiến thức agent" : "Đã bỏ luật này") : r.error); return renderHoc(); }
+  if (e.target.id === "hocRun") { await post("/api/hoc/run"); toast("Đang phân tích, khoảng 1–2 phút…"); setTimeout(renderHoc, 1500); const t = setInterval(async () => { const j = await call("/api/hoc"); if (!j.busy) { clearInterval(t); renderHoc(); } }, 8000); }
+});
 
 // ---------- điều hướng
 document.querySelector("nav").onclick = e => { const b = e.target.closest("[data-v]"); if (!b) return; view = b.dataset.v;
