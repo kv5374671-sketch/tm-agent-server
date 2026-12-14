@@ -177,6 +177,8 @@ export async function importData(req, res, url) {
     const b = JSON.parse((await readBody(req, 8e6)).toString());
     const done = [];
     for (const k of ["kien_thuc", "bl", "day", "auto", "gia", "tags"]) if (b[k] != null) { kvSet(k, b[k]); done.push(k); }
+    if (Array.isArray(b.hist)) { kvSet("hist", b.hist.slice(0, 200)); done.push(`hist(${b.hist.length})`); }
+    if (b.hoc?.at) { const cur = kvGet("hoc", null); if (!cur || String(cur.at) < String(b.hoc.at)) { kvSet("hoc", b.hoc); done.push("hoc"); } }
     if (Array.isArray(b.kho)) {
       const up = db.prepare(`INSERT INTO kho(id,so,doi,size,mau,pin,bh,gia,status,anh,vids,vlink,at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET so=excluded.so,doi=excluded.doi,size=excluded.size,mau=excluded.mau,pin=excluded.pin,bh=excluded.bh,gia=excluded.gia,status=excluded.status,anh=excluded.anh,vids=excluded.vids,vlink=excluded.vlink`);
